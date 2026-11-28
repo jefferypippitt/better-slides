@@ -24,13 +24,25 @@ const RATE_LIMIT_TTL_SECONDS = 60 * 60 * 2;
  * Upstash-backed storage for Better Auth's rate limiter. In-memory storage
  * is per serverless instance, so it barely limits anything in production.
  * Used via `rateLimit.customStorage` so sessions stay in Postgres.
+ *
+ * Fails open: if Redis is unreachable, requests are not rate limited rather
+ * than every auth request failing. BotID still guards sign-up and sign-in.
  */
 export const redisRateLimitStorage = {
-  get: async (key: string): Promise<RateLimitRecord | null> =>
-    await redis.get<RateLimitRecord>(`${RATE_LIMIT_PREFIX}${key}`),
+  get: async (key: string): Promise<RateLimitRecord | null> => {
+    try {
+      return await redis.get<RateLimitRecord>(`${RATE_LIMIT_PREFIX}${key}`);
+    } catch {
+      return null;
+    }
+  },
   set: async (key: string, value: RateLimitRecord): Promise<void> => {
-    await redis.set(`${RATE_LIMIT_PREFIX}${key}`, value, {
-      ex: RATE_LIMIT_TTL_SECONDS,
-    });
+    try {
+      await redis.set(`${RATE_LIMIT_PREFIX}${key}`, value, {
+        ex: RATE_LIMIT_TTL_SECONDS,
+      });
+    } catch {
+      // Fail open; see above.
+    }
   },
 };

@@ -39,3 +39,5 @@ next-env.d.ts
 skills-lock.json
 # next-agents-md
 .next-docs/
+
+.vercel
