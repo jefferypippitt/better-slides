@@ -31,9 +31,36 @@ const EMAIL_MAX_LENGTH = 254;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 
-function getServerErrorState(error?: AuthError | null): ErrorState {
+const HTTP_TOO_MANY_REQUESTS = 429;
+
+function getServerErrorState(
+  error: AuthError | null | undefined,
+  email: string
+): ErrorState {
   const msg = error?.message?.toLowerCase() ?? "";
   const code = error?.code?.toLowerCase() ?? "";
+
+  if (code === "email_not_verified") {
+    return {
+      actionHref: `/verify-email?email=${encodeURIComponent(email)}`,
+      actionLabel: "Resend link",
+      message:
+        "Please verify your email first. We just sent you a new verification link.",
+    };
+  }
+
+  if (error?.status === HTTP_TOO_MANY_REQUESTS) {
+    return {
+      message: "Too many sign-in attempts. Please wait a few minutes.",
+    };
+  }
+
+  if (code === "bot_detected") {
+    return {
+      message:
+        "We couldn't verify this request. Refresh the page and try again.",
+    };
+  }
 
   if (msg.includes("user not found") || code.includes("user_not_found")) {
     return {
@@ -84,6 +111,7 @@ export function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") ?? "/write";
+  const justReset = searchParams.get("reset") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -104,15 +132,20 @@ export function SignInForm() {
     setLoading(true);
 
     try {
-      const result = await signIn.email({ email, password });
+      const result = await signIn.email({
+        email,
+        password,
+        // Used for the verification link if the account isn't verified yet.
+        callbackURL: callbackUrl,
+      });
 
       if (result.error) {
-        setServerError(getServerErrorState(result.error as AuthError));
+        setServerError(getServerErrorState(result.error as AuthError, email));
         setLoading(false);
         return;
       }
     } catch (err: unknown) {
-      setServerError(getServerErrorState(err as AuthError));
+      setServerError(getServerErrorState(err as AuthError, email));
       setLoading(false);
       return;
     }
@@ -122,6 +155,11 @@ export function SignInForm() {
 
   return (
     <form className="space-y-4" noValidate onSubmit={handleSubmit}>
+      {justReset && (
+        <output className="block text-sm">
+          Password updated. Sign in with your new password.
+        </output>
+      )}
       <div className="space-y-2">
         <Label htmlFor="email">Email</Label>
         <Input
@@ -147,7 +185,15 @@ export function SignInForm() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="password">Password</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="password">Password</Label>
+          <Link
+            className="text-muted-foreground text-xs underline-offset-4 hover:text-foreground hover:underline"
+            href="/forgot-password"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <Input
           aria-describedby={fieldErrors.password ? "password-error" : undefined}
           aria-invalid={!!fieldErrors.password}

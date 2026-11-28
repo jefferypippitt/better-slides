@@ -12,6 +12,7 @@ const termsSections = [
     title: "Your Account",
     paragraphs: [
       "You are responsible for keeping your credentials secure and for all activity under your account. You must provide accurate information and keep it up to date.",
+      "You must verify your email address before using your account.",
       "You must be at least 13 years old to use Better Slides.",
     ],
   },
@@ -24,6 +25,7 @@ const termsSections = [
     bullets: [
       "Upload illegal, abusive, or malicious material.",
       "Upload content containing personal data, passwords, API keys, or other sensitive information.",
+      "Create accounts using automated means, or use account fields (such as your name) for spam, advertising, or links.",
       "Attempt to disrupt or reverse-engineer the service.",
       "Infringe on the rights of others.",
     ],
@@ -81,7 +83,7 @@ export default function TermsPage() {
       <article className="mx-auto max-w-4xl space-y-10">
         <div className="space-y-3 border-border border-b pb-8">
           <p className="font-mono text-[10px] text-muted-foreground tracking-[0.12em]">
-            EFFECTIVE DATE: MARCH 17, 2026
+            EFFECTIVE DATE: NOVEMBER 28, 2026
           </p>
           <h1 className="font-bold text-[clamp(2rem,6vw,3rem)] leading-[0.92] tracking-tight">
             Terms of

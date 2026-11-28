@@ -6,12 +6,13 @@ const privacySections = [
     paragraphs: [
       "We collect the email address and profile details you provide when creating an account, along with basic usage data needed to operate the service.",
       "When you upload MDX files, those files are stored and are readable by our team for support and moderation purposes. They are not encrypted at rest. Do not upload files containing sensitive or confidential information.",
+      "To protect accounts from abuse, we process your IP address and browser signals when you sign up, sign in, or request account emails. These are used for bot detection and rate limiting, and rate-limit records are kept for up to 2 hours.",
     ],
   },
   {
     title: "How We Use Information",
     paragraphs: [
-      "We use your information to authenticate your account, deliver product features, keep the platform secure, and send important service updates. We do not sell your data or use it for advertising.",
+      "We use your information to authenticate your account, deliver product features, keep the platform secure, and send account emails such as email verification and password reset links, as well as important service updates. We do not sell your data or use it for advertising.",
     ],
   },
   {
@@ -23,7 +24,7 @@ const privacySections = [
   {
     title: "Data Sharing",
     paragraphs: [
-      "We do not sell your personal information. We may share data with infrastructure providers who help us run Better Slides, under confidentiality obligations. We may also disclose data when required by law.",
+      "We do not sell your personal information. We share data only with service providers who help us run Better Slides, under confidentiality obligations: Vercel (hosting and bot protection), Neon (database), Upstash (caching and rate limiting), and Resend (email delivery). We may also disclose data when required by law.",
     ],
   },
   {
@@ -70,7 +71,7 @@ export default function PrivacyPage() {
       <article className="mx-auto max-w-4xl space-y-10">
         <div className="space-y-3 border-border border-b pb-8">
           <p className="font-mono text-[10px] text-muted-foreground tracking-[0.12em]">
-            EFFECTIVE DATE: MARCH 17, 2026
+            EFFECTIVE DATE: NOVEMBER 28, 2026
           </p>
           <h1 className="font-bold text-[clamp(2rem,6vw,3rem)] leading-[0.92] tracking-tight">
             Privacy

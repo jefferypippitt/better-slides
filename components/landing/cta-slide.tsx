@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import CtaHeadline from "./cta-headline";
 import SlideBar from "./slide-bar";
 
 export default function CtaSlide() {
@@ -11,9 +12,7 @@ export default function CtaSlide() {
       <SlideBar left="07 / 07" right="GET STARTED" />
 
       <div className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center lg:gap-7 lg:p-8">
-        <h2 className="font-semibold text-[clamp(2.5rem,5vw,4.5rem)] leading-[1.08] tracking-[-0.025em]">
-          Ready to Present
-        </h2>
+        <CtaHeadline className="font-semibold text-[clamp(2.5rem,5vw,4.5rem)] leading-[1.08] tracking-[-0.025em]" />
         <p className="max-w-md text-base text-muted-foreground leading-relaxed sm:text-lg">
           Make your first deck in minutes. It is free to get started and no card
           is needed.

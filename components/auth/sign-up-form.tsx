@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "@/lib/auth-client";
+import { getNameError, NAME_MAX_LENGTH } from "@/lib/name-validation";
 
 interface ErrorState {
   actionHref?: string;
@@ -23,13 +24,27 @@ interface FieldErrors {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const NAME_MAX_LENGTH = 100;
+const HTTP_FORBIDDEN = 403;
+const HTTP_TOO_MANY_REQUESTS = 429;
 const EMAIL_MAX_LENGTH = 254;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 
-function getServerErrorState(message?: string): ErrorState {
+function getServerErrorState(message?: string, status?: number): ErrorState {
   const msg = message?.toLowerCase() ?? "";
+
+  if (status === HTTP_TOO_MANY_REQUESTS) {
+    return {
+      message: "Too many sign-up attempts. Please wait a while and try again.",
+    };
+  }
+
+  if (status === HTTP_FORBIDDEN) {
+    return {
+      message:
+        "We couldn't verify this request. Refresh the page and try again.",
+    };
+  }
 
   if (msg.includes("already exists") || msg.includes("user exists")) {
     return {
@@ -50,12 +65,9 @@ function validateFields(
 ): FieldErrors {
   const errors: FieldErrors = {};
 
-  if (!name.trim()) {
-    errors.name = "Name is required.";
-  } else if (name.trim().length < 2) {
-    errors.name = "Name must be at least 2 characters.";
-  } else if (name.trim().length > NAME_MAX_LENGTH) {
-    errors.name = `Name must be ${NAME_MAX_LENGTH} characters or fewer.`;
+  const nameError = name.trim() ? getNameError(name) : "Name is required.";
+  if (nameError) {
+    errors.name = nameError;
   }
 
   if (!email) {
@@ -110,15 +122,23 @@ export function SignUpForm() {
     setFieldErrors({});
     setLoading(true);
 
-    const result = await signUp.email({ name: name.trim(), email, password });
+    const result = await signUp.email({
+      name: name.trim(),
+      email,
+      password,
+      // Where the verification link lands (signed in) after clicking it.
+      callbackURL: "/write",
+    });
 
     if (result.error) {
-      setServerError(getServerErrorState(result.error.message));
+      setServerError(
+        getServerErrorState(result.error.message, result.error.status)
+      );
       setLoading(false);
       return;
     }
 
-    router.push("/write");
+    router.push(`/verify-email?email=${encodeURIComponent(email)}`);
   }
 
   return (
