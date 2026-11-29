@@ -1,21 +1,22 @@
-# Next.js template
+# Better Slides
 
-This is a Next.js template with shadcn/ui.
+Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone. Free to use.
 
-## Adding components
+![Better Slides homepage](.github/screenshot.png)
 
-To add components to your app, run the following command:
+## Getting Started
+
+Visit [better-slides.com](https://www.better-slides.com) to create your first deck.
+
+## Development
 
 ```bash
-npx shadcn@latest add button
+pnpm install
+pnpm dev
 ```
 
-This will place the ui components in the `components` directory.
+Copy your environment variables into `.env.local` (Neon Postgres, Upstash Redis, Better Auth, and Resend), then open [localhost:3000](http://localhost:3000).
 
-## Using components
+## Built With
 
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button";
-```
+[Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [Better Auth](https://better-auth.com), [Neon](https://neon.tech), [Upstash](https://upstash.com), and [Resend](https://resend.com).
