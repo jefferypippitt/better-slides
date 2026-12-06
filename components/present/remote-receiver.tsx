@@ -1,7 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useTransitionRouter } from "next-view-transitions";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
 import { navigateSlideWithTransition } from "@/lib/slide-transition";
 
@@ -35,7 +34,7 @@ export function RemoteReceiver({
   syncEndpoint,
   pollInterval = 1500,
 }: RemoteReceiverProps) {
-  const router = useTransitionRouter();
+  const router = useRouter();
   const pathname = usePathname();
   const initialized = useRef(false);
   const clientId = useRef<string | null>(null);

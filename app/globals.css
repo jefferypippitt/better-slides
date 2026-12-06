@@ -281,71 +281,188 @@ html:has(.legal-section)::-webkit-scrollbar {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: 420ms;
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    animation-fill-mode: both;
-  }
+/*
+ * Slide transitions (presets in lib/deck-transitions.ts).
+ * Each slide carries view-transition classes "vt-frame vt-<preset>
+ * vt-<forward|back>", set by <SlideTransitionFrame>. The rest of the page
+ * holds still while only the slide frame animates.
+ */
+:root {
+  --slide-vt-duration: 450ms;
+  --slide-vt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
 
-  html[data-slideDir="forward"]::view-transition-old(root) {
-    animation-name: slide-out-to-left;
-  }
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
 
-  html[data-slideDir="forward"]::view-transition-new(root) {
-    animation-name: slide-in-from-right;
-  }
+/* Keep both slides inside the rounded frame while they move. */
+::view-transition-group(.vt-frame) {
+  overflow: clip;
+  border-radius: 1rem;
+  animation-duration: var(--slide-vt-duration);
+}
 
-  html[data-slideDir="backward"]::view-transition-old(root) {
-    animation-name: slide-out-to-right;
-  }
+/* The editor's preview is square, so its slides clip without corners. */
+::view-transition-group(.vt-preview) {
+  border-radius: 0;
+}
 
-  html[data-slideDir="backward"]::view-transition-new(root) {
-    animation-name: slide-in-from-left;
+::view-transition-old(.vt-frame),
+::view-transition-new(.vt-frame) {
+  mix-blend-mode: normal;
+  animation-duration: var(--slide-vt-duration);
+  animation-timing-function: var(--slide-vt-ease);
+  animation-fill-mode: both;
+}
+
+/* None: a hard cut. The slides still pair, so neighbours keep their own. */
+::view-transition-group(.vt-none),
+::view-transition-old(.vt-none),
+::view-transition-new(.vt-none) {
+  animation: none;
+}
+::view-transition-old(.vt-none) {
+  display: none;
+}
+
+/* Fade: a plain cross-fade, the same both ways. */
+::view-transition-old(.vt-fade) {
+  mix-blend-mode: plus-lighter;
+  animation-name: vt-fade-out;
+  animation-duration: 300ms;
+  animation-timing-function: ease-out;
+}
+::view-transition-new(.vt-fade) {
+  mix-blend-mode: plus-lighter;
+  animation-name: vt-fade-in;
+  animation-duration: 300ms;
+  animation-timing-function: ease-out;
+}
+
+/* Slide: the next slide pushes the current one out sideways. */
+::view-transition-old(.vt-slide.vt-forward) {
+  --vt-to: -100% 0;
+  animation-name: vt-move-out;
+}
+::view-transition-new(.vt-slide.vt-forward) {
+  --vt-from: 100% 0;
+  animation-name: vt-move-in;
+}
+::view-transition-old(.vt-slide.vt-back) {
+  --vt-to: 100% 0;
+  animation-name: vt-move-out;
+}
+::view-transition-new(.vt-slide.vt-back) {
+  --vt-from: -100% 0;
+  animation-name: vt-move-in;
+}
+
+/* Zoom: forward steps into the next slide, back steps out of it. */
+::view-transition-old(.vt-zoom.vt-forward) {
+  --vt-to-scale: 1.08;
+  animation-name: vt-scale-out;
+}
+::view-transition-new(.vt-zoom.vt-forward) {
+  --vt-from-scale: 0.92;
+  animation-name: vt-scale-in;
+}
+::view-transition-old(.vt-zoom.vt-back) {
+  --vt-to-scale: 0.92;
+  animation-name: vt-scale-out;
+}
+::view-transition-new(.vt-zoom.vt-back) {
+  --vt-from-scale: 1.08;
+  animation-name: vt-scale-in;
+}
+
+/* Rise: the next slide lifts into place as the current one fades. */
+::view-transition-old(.vt-rise.vt-forward) {
+  --vt-to: 0 -4%;
+  animation-name: vt-move-out, vt-fade-out;
+}
+::view-transition-new(.vt-rise.vt-forward) {
+  --vt-from: 0 10%;
+  animation-name: vt-move-in, vt-fade-in;
+}
+::view-transition-old(.vt-rise.vt-back) {
+  --vt-to: 0 4%;
+  animation-name: vt-move-out, vt-fade-out;
+}
+::view-transition-new(.vt-rise.vt-back) {
+  --vt-from: 0 -10%;
+  animation-name: vt-move-in, vt-fade-in;
+}
+
+/* Wipe: the next slide is revealed over the current one, edge to edge. */
+::view-transition-old(.vt-wipe) {
+  animation-name: vt-hold;
+}
+::view-transition-new(.vt-wipe.vt-forward) {
+  --vt-clip-from: inset(0 100% 0 0);
+  animation-name: vt-clip-in;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+::view-transition-new(.vt-wipe.vt-back) {
+  --vt-clip-from: inset(0 0 0 100%);
+  animation-name: vt-clip-in;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-move-in {
+  from {
+    translate: var(--vt-from);
+  }
+}
+@keyframes vt-move-out {
+  to {
+    translate: var(--vt-to);
+  }
+}
+@keyframes vt-scale-in {
+  from {
+    opacity: 0;
+    scale: var(--vt-from-scale);
+  }
+}
+@keyframes vt-scale-out {
+  to {
+    opacity: 0;
+    scale: var(--vt-to-scale);
+  }
+}
+@keyframes vt-clip-in {
+  from {
+    clip-path: var(--vt-clip-from);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* Keeps the outgoing slide on screen for the length of the transition. */
+@keyframes vt-hold {
+  to {
+    opacity: 1;
   }
 }
 
-@keyframes slide-in-from-right {
-  from {
-    opacity: 0.6;
-    transform: translateX(48px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes slide-in-from-left {
-  from {
-    opacity: 0.6;
-    transform: translateX(-48px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes slide-out-to-left {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0.45;
-    transform: translateX(-48px);
-  }
-}
-
-@keyframes slide-out-to-right {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0.45;
-    transform: translateX(48px);
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

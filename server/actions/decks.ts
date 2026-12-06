@@ -9,6 +9,10 @@ import {
   STATIC_TEXT_MAX_LENGTH,
 } from "@/lib/deck-limits";
 import {
+  normalizeSlideTransition,
+  type SlideTransitionId,
+} from "@/lib/deck-transitions";
+import {
   type DeckTypography,
   normalizeDeckTypography,
 } from "@/lib/deck-typeset";
@@ -101,6 +105,7 @@ export async function createDeckAction(data?: {
   mdx?: string;
   slides?: SlideLayout[];
   typography?: DeckTypography;
+  transition?: SlideTransitionId;
 }): Promise<Deck> {
   const session = await requireSession();
   validateDeckInput({
@@ -115,6 +120,7 @@ export async function createDeckAction(data?: {
     slides: data?.slides ?? [],
     // Client input: anything unknown falls back to the default font per role.
     typography: normalizeDeckTypography(data?.typography),
+    transition: normalizeSlideTransition(data?.transition),
   });
 }
 
@@ -125,6 +131,7 @@ export async function updateDeckAction(
     mdx?: string;
     slides?: SlideLayout[];
     typography?: DeckTypography;
+    transition?: SlideTransitionId;
   }
 ): Promise<Deck> {
   const session = await requireSession();
@@ -145,6 +152,10 @@ export async function updateDeckAction(
       updates.typography === undefined
         ? undefined
         : normalizeDeckTypography(updates.typography),
+    transition:
+      updates.transition === undefined
+        ? undefined
+        : normalizeSlideTransition(updates.transition),
   });
   if (!updated) {
     throw new Error("Update failed");

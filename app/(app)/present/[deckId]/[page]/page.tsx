@@ -5,6 +5,7 @@ import { Tweet } from "react-tweet";
 import { ClientMdxRenderer } from "@/components/mdx/client-mdx-renderer";
 import { ClientWidgetSlot } from "@/components/mdx/client-widget-slot";
 import { FitToBox } from "@/components/mdx/fit-to-box";
+import { SlideTransitionFrame } from "@/components/present/slide-transition-frame";
 import { TimerBox } from "@/components/present/timer-box";
 import { Slide } from "@/components/slides/primitives";
 import {
@@ -500,25 +501,26 @@ export default async function SlidePage({ params }: Props) {
     const renderableBoxes = slideLayout.canvasLayout.filter(isBoxRenderable);
     const widgetBoxNames = getWidgetBoxNames(slideLayout.canvasLayout);
 
-    if (renderableBoxes.length === 0) {
-      // Empty canvas slide — render a blank slide
-      return <div className={PRESENT_FRAME_CLASSES} style={slideFrameStyle} />;
-    }
-
+    // An empty canvas slide renders as a blank slide.
     return (
-      <div className={PRESENT_FRAME_CLASSES} style={slideFrameStyle}>
-        {renderableBoxes.map((box) =>
-          renderCanvasBox({
-            box,
-            deckId,
-            sectionById,
-            slideIndex,
-            slideCount: deck.slides.length,
-            uploadedWidgets,
-            widgetBoxNames,
-          })
-        )}
-      </div>
+      <SlideTransitionFrame
+        page={page}
+        transition={slideLayout.transition ?? deck.transition}
+      >
+        <div className={PRESENT_FRAME_CLASSES} style={slideFrameStyle}>
+          {renderableBoxes.map((box) =>
+            renderCanvasBox({
+              box,
+              deckId,
+              sectionById,
+              slideIndex,
+              slideCount: deck.slides.length,
+              uploadedWidgets,
+              widgetBoxNames,
+            })
+          )}
+        </div>
+      </SlideTransitionFrame>
     );
   }
 
@@ -532,15 +534,17 @@ export default async function SlidePage({ params }: Props) {
   const source = sections[slideIndex].content;
 
   return (
-    <div className={PRESENT_FRAME_CLASSES} style={frameStyle}>
-      <Slide className="h-full w-full">
-        <ClientMdxRenderer
-          className={STANDARD_SLIDE_MARKDOWN_CLASSES}
-          source={source}
-          typeset
-          uploadedWidgets={uploadedWidgets}
-        />
-      </Slide>
-    </div>
+    <SlideTransitionFrame page={page} transition={deck.transition}>
+      <div className={PRESENT_FRAME_CLASSES} style={frameStyle}>
+        <Slide className="h-full w-full">
+          <ClientMdxRenderer
+            className={STANDARD_SLIDE_MARKDOWN_CLASSES}
+            source={source}
+            typeset
+            uploadedWidgets={uploadedWidgets}
+          />
+        </Slide>
+      </div>
+    </SlideTransitionFrame>
   );
 }

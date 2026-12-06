@@ -5,6 +5,11 @@ import { type CornerRadius, isCornerRadius } from "./corner-radius";
 import { db } from "./db";
 import { deck as deckTable, deckWidget as deckWidgetTable } from "./db/schema";
 import {
+  normalizeSlideTransition,
+  normalizeSlideTransitionOverride,
+  type SlideTransitionId,
+} from "./deck-transitions";
+import {
   type DeckTypography,
   normalizeDeckTypography,
   normalizeTypographyOverride,
@@ -54,6 +59,8 @@ export interface SlideLayout {
   canvasLayout: CanvasBox[];
   id: string;
   speakerNotes?: string;
+  /** How this slide enters when presenting; unset follows the deck. */
+  transition?: SlideTransitionId;
   /** Typography this slide sets for itself; anything unset follows the deck. */
   typography?: TypographyOverride;
 }
@@ -61,11 +68,13 @@ export interface SlideLayout {
 /** A slide as written to the `canvas_layout` column, with every field checked. */
 function toStoredSlide(slide: SlideLayout): SlideLayout {
   const typography = normalizeTypographyOverride(slide.typography);
+  const transition = normalizeSlideTransitionOverride(slide.transition);
   return {
     id: slide.id,
     canvasLayout: normalizeCanvasLayout(slide.canvasLayout),
     speakerNotes: slide.speakerNotes ?? "",
     ...(typography ? { typography } : {}),
+    ...(transition ? { transition } : {}),
   };
 }
 
@@ -186,6 +195,7 @@ function normalizeSlideLayout(item: unknown): SlideLayout | null {
     speakerNotes:
       typeof candidate.speakerNotes === "string" ? candidate.speakerNotes : "",
     typography: normalizeTypographyOverride(candidate.typography),
+    transition: normalizeSlideTransitionOverride(candidate.transition),
   };
 }
 
@@ -228,6 +238,8 @@ export interface Deck {
   /** Each entry is one presentation slide with its own canvas layout. */
   slides: SlideLayout[];
   title: string;
+  /** How the deck moves between slides when presenting. */
+  transition: SlideTransitionId;
   /** Font for each markdown role (title, subtitle, body) across the deck. */
   typography: DeckTypography;
   updatedAt: string;
@@ -247,6 +259,7 @@ function rowToDeck(row: DeckRow, widgets: DeckWidget[]): Deck {
     widgets,
     slides: parseSlides(row.canvasLayout),
     typography: normalizeDeckTypography(row.typography),
+    transition: normalizeSlideTransition(row.transition),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -330,10 +343,11 @@ const MAX_DECKS_PER_USER = 50;
 export async function saveDeck(
   data: Omit<
     Deck,
-    "id" | "createdAt" | "updatedAt" | "widgets" | "typography"
+    "id" | "createdAt" | "updatedAt" | "widgets" | "typography" | "transition"
   > & {
     id?: string;
     typography?: DeckTypography;
+    transition?: SlideTransitionId;
   }
 ): Promise<Deck> {
   const existing = await db
@@ -359,6 +373,7 @@ export async function saveDeck(
       mdx: data.mdx,
       canvasLayout: slides,
       typography: normalizeDeckTypography(data.typography),
+      transition: normalizeSlideTransition(data.transition),
       createdAt: now,
       updatedAt: now,
     })
@@ -369,7 +384,9 @@ export async function saveDeck(
 export async function updateDeck(
   deckId: string,
   userId: string,
-  updates: Partial<Pick<Deck, "title" | "mdx" | "slides" | "typography">>
+  updates: Partial<
+    Pick<Deck, "title" | "mdx" | "slides" | "typography" | "transition">
+  >
 ): Promise<Deck | null> {
   const set: Partial<DeckRow> & { updatedAt: Date } = {
     updatedAt: new Date(),
@@ -385,6 +402,9 @@ export async function updateDeck(
   }
   if (updates.typography !== undefined) {
     set.typography = normalizeDeckTypography(updates.typography);
+  }
+  if (updates.transition !== undefined) {
+    set.transition = normalizeSlideTransition(updates.transition);
   }
 
   const rows = await db

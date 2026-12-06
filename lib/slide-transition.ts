@@ -1,14 +1,19 @@
+import { addTransitionType, startTransition } from "react";
+import {
+  SLIDE_BACK_TYPE,
+  SLIDE_FORWARD_TYPE,
+  SLIDE_TRANSITION_MS,
+} from "@/lib/deck-transitions";
+
 type SlideDirection = "forward" | "backward";
 interface TransitionRouter {
-  push: (href: string, options?: { onTransitionReady?: () => void }) => void;
+  push: (href: string) => void;
 }
 interface NavigationRequest {
   direction: SlideDirection;
   href: string;
   router: TransitionRouter;
 }
-
-const TRANSITION_STATE_KEY = "slideDir";
 
 let isNavigating = false;
 let isProcessingQueue = false;
@@ -18,22 +23,22 @@ type QueuedNavigation = NavigationRequest & {
 };
 const navigationQueue: QueuedNavigation[] = [];
 
-function clearDirectionState(): void {
-  delete document.documentElement.dataset[TRANSITION_STATE_KEY];
-}
-
 async function runTransitionNavigation({
   direction,
   href,
   router,
 }: NavigationRequest): Promise<void> {
   isNavigating = true;
-  document.documentElement.dataset[TRANSITION_STATE_KEY] = direction;
 
-  router.push(href);
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  // The type tells the slide's <ViewTransition> which way to animate.
+  startTransition(() => {
+    addTransitionType(
+      direction === "forward" ? SLIDE_FORWARD_TYPE : SLIDE_BACK_TYPE
+    );
+    router.push(href);
+  });
+  await new Promise((resolve) => setTimeout(resolve, SLIDE_TRANSITION_MS));
 
-  clearDirectionState();
   isNavigating = false;
 }
 
@@ -66,8 +71,8 @@ async function processNavigationQueue(): Promise<void> {
 }
 
 /**
- * Programmatic slide navigation using next-view-transitions with a direction
- * data-attribute that drives global CSS keyframes.
+ * Programmatic slide navigation as a React transition tagged with its
+ * direction, so the slide's <ViewTransition> plays the deck's preset.
  * Uses stop-and-go logic: only one navigation at a time, next ones wait for completion.
  */
 export function navigateSlideWithTransition({

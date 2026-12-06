@@ -25,6 +25,11 @@ import {
   PresenterPanel,
 } from "@/components/editor/sidebar/presenter-panel";
 import {
+  TRANSITIONS_PANEL_ID,
+  TransitionsPanel,
+  type TransitionsPanelControls,
+} from "@/components/editor/sidebar/transitions-panel";
+import {
   TYPESET_PANEL_ID,
   TypesetPanel,
   type TypesetPanelControls,
@@ -65,7 +70,13 @@ import {
 import type { ShapeType } from "@/lib/shapes";
 
 /** The panels that open beside the sidebar; only one is open at a time. */
-type SidebarPanel = "elements" | "widgets" | "keybinds" | "presenter" | "fonts";
+type SidebarPanel =
+  | "elements"
+  | "widgets"
+  | "keybinds"
+  | "presenter"
+  | "fonts"
+  | "transitions";
 
 /** The Notes row opens the selected slide's notes dialog, not a panel. */
 export interface NotesRowControls {
@@ -84,6 +95,8 @@ interface DeckSidebarProps {
   onRenameDeck: (id: string, newTitle: string) => void;
   onSelectDeck: (id: string) => void;
   showElementActions?: boolean;
+  /** The deck's slide transition, chosen from the Transitions row. */
+  transitionControls: TransitionsPanelControls;
   /** State and actions for the typography panel opened from the Fonts row. */
   typesetControls: TypesetPanelControls;
   /** Uploaded TSX widgets; without these there is no Widgets row. */
@@ -150,6 +163,7 @@ export function DeckSidebar({
   widgets,
   showElementActions = false,
   typesetControls,
+  transitionControls,
 }: DeckSidebarProps) {
   const [deleteTarget, setDeleteTarget] = useState<Deck | null>(null);
   const [deleteAllDecksDialogOpen, setDeleteAllDecksDialogOpen] =
@@ -467,43 +481,47 @@ export function DeckSidebar({
 
         <div className="border-t px-3 py-2">
           <div className="pb-2">
-            <PanelToggleRow
-              disabled={!showElementActions}
-              label="Elements"
-              onToggle={() => togglePanel("elements")}
-              open={elementsPanelOpen}
-              panelId={ELEMENTS_PANEL_ID}
-            />
-            {widgets && (
-              <PanelToggleRow
-                disabled={!showElementActions}
-                label="Widgets"
-                onToggle={() => togglePanel("widgets")}
-                open={widgetsPanelOpen}
-                panelId={WIDGETS_PANEL_ID}
-              />
-            )}
-            <PanelToggleRow
-              label="Navigation Keybinds"
-              onToggle={() => togglePanel("keybinds")}
-              open={openPanel === "keybinds"}
-              panelId={NAVIGATION_KEYBINDS_PANEL_ID}
-            />
-            {notes && (
-              <PanelToggleRow
-                label="Notes"
-                onToggle={notes.onToggle}
-                open={notes.open}
-                panelId={NOTES_DIALOG_ID}
-              />
-            )}
-            {activeDeckId && (
-              <PanelToggleRow
-                label="Presenter"
-                onToggle={() => togglePanel("presenter")}
-                open={presenterPanelOpen}
-                panelId={PRESENTER_PANEL_ID}
-              />
+            {/* The text view keeps only Fonts, whose changes show in its
+                preview; everything else belongs to Layout and presenting. */}
+            {showElementActions && (
+              <>
+                <PanelToggleRow
+                  label="Elements"
+                  onToggle={() => togglePanel("elements")}
+                  open={elementsPanelOpen}
+                  panelId={ELEMENTS_PANEL_ID}
+                />
+                {widgets && (
+                  <PanelToggleRow
+                    label="Widgets"
+                    onToggle={() => togglePanel("widgets")}
+                    open={widgetsPanelOpen}
+                    panelId={WIDGETS_PANEL_ID}
+                  />
+                )}
+                <PanelToggleRow
+                  label="Navigation Keybinds"
+                  onToggle={() => togglePanel("keybinds")}
+                  open={openPanel === "keybinds"}
+                  panelId={NAVIGATION_KEYBINDS_PANEL_ID}
+                />
+                {notes && (
+                  <PanelToggleRow
+                    label="Notes"
+                    onToggle={notes.onToggle}
+                    open={notes.open}
+                    panelId={NOTES_DIALOG_ID}
+                  />
+                )}
+                {activeDeckId && (
+                  <PanelToggleRow
+                    label="Presenter"
+                    onToggle={() => togglePanel("presenter")}
+                    open={presenterPanelOpen}
+                    panelId={PRESENTER_PANEL_ID}
+                  />
+                )}
+              </>
             )}
             <PanelToggleRow
               label="Fonts"
@@ -511,6 +529,14 @@ export function DeckSidebar({
               open={openPanel === "fonts"}
               panelId={TYPESET_PANEL_ID}
             />
+            {showElementActions && (
+              <PanelToggleRow
+                label="Transitions"
+                onToggle={() => togglePanel("transitions")}
+                open={openPanel === "transitions"}
+                panelId={TRANSITIONS_PANEL_ID}
+              />
+            )}
           </div>
           <div className="-mx-3 mt-2 border-t pt-2">
             <UserMenu
@@ -597,6 +623,10 @@ export function DeckSidebar({
       )}
 
       {openPanel === "fonts" && <TypesetPanel controls={typesetControls} />}
+
+      {openPanel === "transitions" && (
+        <TransitionsPanel controls={transitionControls} />
+      )}
 
       <DeckSidebarDialogs
         canSavePendingKeybind={canSavePendingKeybind}

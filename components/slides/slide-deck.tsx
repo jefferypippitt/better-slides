@@ -1,7 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useTransitionRouter } from "next-view-transitions";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -45,7 +44,7 @@ export function SlideDeck({
   slides,
   syncEndpoint,
 }: SlideDeckProps) {
-  const router = useTransitionRouter();
+  const router = useRouter();
   const pathname = usePathname();
   /**
    * The slide the deck is on or moving to. This, not the URL, is what other

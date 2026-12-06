@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "@phosphor-icons/react";
-import { useTransitionRouter } from "next-view-transitions";
+import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { END_PRESENTATION_EVENT } from "@/lib/presenter-sync-client";
 
@@ -22,7 +22,7 @@ function getChannelName(syncEndpoint: string): string | null {
 }
 
 export function SlideChrome({ deckId, total, syncEndpoint }: SlideChromeProps) {
-  const router = useTransitionRouter();
+  const router = useRouter();
 
   const handleEnd = useCallback(() => {
     if (syncEndpoint) {

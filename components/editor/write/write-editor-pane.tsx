@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import { DeckSidebar } from "@/components/editor/deck-sidebar";
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
+import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type { TypesetPanelControls } from "@/components/editor/sidebar/typeset-panel";
 import {
   Menubar,
@@ -43,6 +44,7 @@ interface WriteEditorPaneProps {
   onUploadWidgetToLibrary: () => void;
   /** Typography for the Preview tab: the saved one plus any hover preview. */
   previewTypography: DeckTypography;
+  transitionControls: TransitionsPanelControls;
   typesetControls: TypesetPanelControls;
   uploadError: string;
   uploading: boolean;
@@ -51,6 +53,7 @@ interface WriteEditorPaneProps {
 
 export function WriteEditorPane({
   typesetControls,
+  transitionControls,
   previewTypography,
   activeDeckId,
   decks,
@@ -82,6 +85,7 @@ export function WriteEditorPane({
         onRenameDeck={onRenameDeck}
         onSelectDeck={onSelectDeck}
         showElementActions={false}
+        transitionControls={transitionControls}
         typesetControls={typesetControls}
       />
       <div className="flex min-h-0 flex-1 flex-col">

@@ -1,18 +1,38 @@
 "use client";
 
-import { Plus, Trash } from "@phosphor-icons/react";
+import {
+  ArrowCounterClockwiseIcon,
+  ArrowsLeftRightIcon,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react";
 import {
   DeckSidebar,
   type NotesRowControls,
 } from "@/components/editor/deck-sidebar";
 import { LayoutCanvas } from "@/components/editor/layout-canvas";
+import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type {
   TypesetPanelControls,
   TypographyScope,
 } from "@/components/editor/sidebar/typeset-panel";
 import type { WidgetsPanelControls } from "@/components/editor/sidebar/widgets-panel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Typescript } from "@/components/ui/svgs/typescript";
+import {
+  getSlideTransition,
+  type SlideTransitionId,
+} from "@/lib/deck-transitions";
 import {
   type DeckTypography,
   getSlideFont,
@@ -26,8 +46,12 @@ import { getWidgetBoxNames } from "@/lib/widget-boxes";
 /** Longest notes preview shown when hovering a slide's sticky note. */
 const NOTES_PREVIEW_LENGTH = 120;
 
+/** One look for every thumbnail sticker: a small greyscale square. */
+const STICKER_CLASSES =
+  "flex size-4 shrink-0 items-center justify-center rounded-[2px] bg-foreground text-background shadow-sm";
+
 /**
- * A small sticky note stuck to the corner of a slide thumbnail, so slides
+ * A small sticky note under a slide thumbnail, so slides
  * with speaker notes stand out. Hovering it previews the notes.
  */
 function SlideNotesSticker({ notes }: { notes: string }) {
@@ -38,30 +62,49 @@ function SlideNotesSticker({ notes }: { notes: string }) {
       : trimmed;
   return (
     <span
-      className="absolute -right-1.5 -bottom-1.5 flex size-4 flex-col justify-center gap-[2px] rounded-[2px] bg-amber-300 px-[3px] shadow-sm ring-1 ring-amber-500/40 dark:bg-amber-400"
+      className={`${STICKER_CLASSES} flex-col gap-[2px] px-[3px]`}
       title={`Notes: ${preview}`}
     >
-      <span className="h-px w-full bg-amber-800/50" />
-      <span className="h-px w-full bg-amber-800/50" />
-      <span className="h-px w-2/3 bg-amber-800/50" />
+      <span className="h-px w-full bg-background/70" />
+      <span className="h-px w-full bg-background/70" />
+      <span className="h-px w-2/3 bg-background/70" />
       <span className="sr-only">Has speaker notes</span>
     </span>
   );
 }
 
 /**
- * The TypeScript logo stuck to the top corner of a slide thumbnail, sized
+ * A "TS" sticker under a slide thumbnail, sized
  * like the notes and typography stickers, for slides showing uploaded TSX
  * widgets. Hovering it lists them.
  */
 function SlideWidgetSticker({ names }: { names: string[] }) {
   return (
     <span
-      className="absolute -top-1.5 -right-1.5 flex size-4 rounded-[2px] shadow-sm"
+      className={`${STICKER_CLASSES} text-[7px] leading-none`}
       title={`Widgets: ${names.join(", ")}`}
     >
-      <Typescript aria-hidden className="size-full" />
+      <span aria-hidden>TS</span>
       <span className="sr-only">Has widgets: {names.join(", ")}</span>
+    </span>
+  );
+}
+
+/**
+ * A small transition sticker under a slide
+ * thumbnail, matching the other stickers, for slides that enter with their
+ * own transition. Hovering it names the transition.
+ */
+function SlideTransitionSticker({
+  transition,
+}: {
+  transition: SlideTransitionId;
+}) {
+  const { label } = getSlideTransition(transition);
+  return (
+    <span className={STICKER_CLASSES} title={`Transition: ${label}`}>
+      <ArrowsLeftRightIcon aria-hidden size={10} />
+      <span className="sr-only">Enters with {label}</span>
     </span>
   );
 }
@@ -85,7 +128,7 @@ function describeTypographyOverride(typography: TypographyOverride): string {
 }
 
 /**
- * A small "Aa" sticker stuck to the corner of a slide thumbnail, matching
+ * A small "Aa" sticker under a slide thumbnail, matching
  * the notes sticker, for slides with their own typography. It is set in the
  * slide's heading font when it changes one; hovering lists what it changes.
  */
@@ -96,7 +139,7 @@ function SlideTypographySticker({
 }) {
   return (
     <span
-      className="absolute -bottom-1.5 -left-1.5 flex h-4 items-center rounded-[2px] bg-sky-200 px-1 font-semibold text-[9px] text-sky-900 leading-none shadow-sm ring-1 ring-sky-500/40 dark:bg-sky-300"
+      className={`${STICKER_CLASSES} text-[8px] leading-none`}
       style={
         typography.heading
           ? { fontFamily: getSlideFontFamily(typography.heading) }
@@ -110,10 +153,85 @@ function SlideTypographySticker({
   );
 }
 
+/**
+ * The row of stickers under a slide's name: what the slide sets for itself
+ * (typography, transition) and what it carries (notes, TSX widgets).
+ */
+function SlideStickers({ slide }: { slide: SlideLayout }) {
+  const widgetNames = getWidgetBoxNames(slide.canvasLayout);
+  const hasNotes = Boolean(slide.speakerNotes?.trim());
+  if (
+    !(slide.typography || slide.transition || hasNotes) &&
+    widgetNames.length === 0
+  ) {
+    return null;
+  }
+  return (
+    <div className="flex items-center justify-center gap-1 pt-0.5">
+      {slide.typography && (
+        <SlideTypographySticker typography={slide.typography} />
+      )}
+      {slide.transition && (
+        <SlideTransitionSticker transition={slide.transition} />
+      )}
+      {hasNotes && <SlideNotesSticker notes={slide.speakerNotes ?? ""} />}
+      {widgetNames.length > 0 && <SlideWidgetSticker names={widgetNames} />}
+    </div>
+  );
+}
+
+/**
+ * Clears what slides set for themselves: transitions, typography and speaker
+ * notes, on every slide and for the deck. Notes are the presenter's own
+ * writing, so it asks first.
+ */
+function ResetAllSlidesButton({
+  disabled,
+  onReset,
+}: {
+  disabled: boolean;
+  onReset: () => void;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          className="w-full"
+          disabled={disabled}
+          size="sm"
+          title="Clear transitions, fonts and notes on every slide"
+          variant="outline"
+        >
+          <ArrowCounterClockwiseIcon />
+          Reset All
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Reset all slides?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Every slide goes back to the default transition and fonts, and all
+            speaker notes are deleted. Slide layouts are kept. This cannot be
+            undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onReset} variant="destructive">
+            Reset all
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 interface WriteLayoutPaneProps {
   activeDeckId: string | null;
   activeSlide: SlideLayout | undefined;
   activeSlideIndex: number;
+  /** Whether any slide or the deck has a transition, fonts or notes to clear. */
+  canResetAllSlides: boolean;
   /** Typography shown on the canvas: the saved one plus any hover preview. */
   canvasTypography: DeckTypography;
   decks: Deck[];
@@ -132,9 +250,12 @@ interface WriteLayoutPaneProps {
   onEditDeckTypography: () => void;
   onLayoutChange: (canvasLayout: SlideLayout["canvasLayout"]) => void;
   onRenameDeck: (id: string, newTitle: string) => void;
+  /** Clears transitions, typography and notes on every slide and the deck. */
+  onResetAllSlides: () => void;
   onSelectDeck: (id: string) => void;
   onSelectSlide: (index: number) => void;
   slides: SlideLayout[];
+  transitionControls: TransitionsPanelControls;
   typesetControls: TypesetPanelControls;
   /** Whether Fonts edits the whole deck or only the selected slide. */
   typographyScope: TypographyScope;
@@ -145,6 +266,7 @@ interface WriteLayoutPaneProps {
 
 export function WriteLayoutPane({
   typesetControls,
+  transitionControls,
   canvasTypography,
   activeDeckId,
   activeSlide,
@@ -158,6 +280,8 @@ export function WriteLayoutPane({
   onDeleteAllDecks,
   onDeleteDeck,
   onDeleteSlide,
+  onResetAllSlides,
+  canResetAllSlides,
   onEditDeckTypography,
   onLayoutChange,
   notes,
@@ -182,6 +306,7 @@ export function WriteLayoutPane({
         onRenameDeck={onRenameDeck}
         onSelectDeck={onSelectDeck}
         showElementActions
+        transitionControls={transitionControls}
         typesetControls={typesetControls}
         widgets={widgets}
       />
@@ -231,27 +356,19 @@ export function WriteLayoutPane({
                       <div className="h-1 w-1/2 rounded-[2px] border border-border/70" />
                       <div className="h-4 w-full rounded-[2px] border border-border/70" />
                     </div>
-                    {slide.typography && (
-                      <SlideTypographySticker typography={slide.typography} />
-                    )}
-                    {slide.speakerNotes?.trim() && (
-                      <SlideNotesSticker notes={slide.speakerNotes} />
-                    )}
-                    {getWidgetBoxNames(slide.canvasLayout).length > 0 && (
-                      <SlideWidgetSticker
-                        names={getWidgetBoxNames(slide.canvasLayout)}
-                      />
-                    )}
+                    {/* Outlined mono slide number, like the transition preview's. */}
+                    <span
+                      className={`absolute top-1.5 right-2 font-mono text-[10px] text-transparent leading-none transition-colors ${
+                        i === activeSlideIndex
+                          ? "[-webkit-text-stroke:0.5px_var(--color-foreground)]"
+                          : "[-webkit-text-stroke:0.5px_var(--color-muted-foreground)] group-hover:[-webkit-text-stroke:0.5px_var(--color-foreground)]"
+                      }`}
+                    >
+                      <span aria-hidden>{String(i + 1).padStart(2, "0")}</span>
+                      <span className="sr-only">Slide {i + 1}</span>
+                    </span>
                   </div>
-                  <p
-                    className={`flex items-center justify-center gap-1 font-medium text-[10px] transition-colors ${
-                      i === activeSlideIndex
-                        ? "text-foreground"
-                        : "text-muted-foreground group-hover:text-foreground"
-                    }`}
-                  >
-                    Slide {i + 1}
-                  </p>
+                  <SlideStickers slide={slide} />
                 </div>
               </Button>
             </div>
@@ -282,6 +399,10 @@ export function WriteLayoutPane({
             <Trash />
             Delete Slide
           </Button>
+          <ResetAllSlidesButton
+            disabled={!canResetAllSlides}
+            onReset={onResetAllSlides}
+          />
         </div>
       </aside>
 

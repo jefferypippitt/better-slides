@@ -1,6 +1,5 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
-import { ViewTransitions } from "next-view-transitions";
 
 import "./globals.css";
 import { fontVariableClassNames } from "@/app/fonts";
@@ -83,20 +82,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ViewTransitions>
-      <html
-        className={cn("antialiased", "font-sans", fontVariableClassNames)}
-        lang="en"
-        suppressHydrationWarning
-      >
-        <body>
-          <ThemeProvider>
-            <TooltipProvider>{children}</TooltipProvider>
-            <Toaster />
-          </ThemeProvider>
-          <Analytics />
-        </body>
-      </html>
-    </ViewTransitions>
+    <html
+      className={cn("antialiased", "font-sans", fontVariableClassNames)}
+      lang="en"
+      suppressHydrationWarning
+    >
+      <body>
+        <ThemeProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+          <Toaster />
+        </ThemeProvider>
+        <Analytics />
+      </body>
+    </html>
   );
 }

@@ -7,6 +7,7 @@ import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { CanvasBox } from "@/components/editor/layout-canvas";
+import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type {
   TypesetPanelControls,
   TypographyScope,
@@ -20,6 +21,10 @@ import { WriteLayoutPane } from "@/components/editor/write/write-layout-pane";
 import { WriteSpeakerNotesDialog } from "@/components/editor/write/write-speaker-notes-dialog";
 import { WriteTopBar } from "@/components/editor/write/write-top-bar";
 import { builtinMdxComponentNames } from "@/components/mdx/mdx-components";
+import {
+  DEFAULT_SLIDE_TRANSITION,
+  type SlideTransitionId,
+} from "@/lib/deck-transitions";
 import {
   DEFAULT_DECK_TYPOGRAPHY,
   type DeckTypography,
@@ -137,6 +142,9 @@ export default function WritePage() {
   const [typography, setTypography] = useState<DeckTypography>(
     DEFAULT_DECK_TYPOGRAPHY
   );
+  const [transition, setTransition] = useState<SlideTransitionId>(
+    DEFAULT_SLIDE_TRANSITION
+  );
   const [typographyScope, setTypographyScope] =
     useState<TypographyScope>("deck");
   const slideSaveTimersRef = useRef(
@@ -176,6 +184,7 @@ export default function WritePage() {
     setSlides(deck.slides);
     setDeckWidgets(deck.widgets);
     setTypography(deck.typography);
+    setTransition(deck.transition);
     setTypographyPreview(null);
     setTypographyScope("deck");
     setActiveSlideIndex(0);
@@ -255,6 +264,7 @@ export default function WritePage() {
           setSlides([]);
           setDeckWidgets([]);
           setTypography(DEFAULT_DECK_TYPOGRAPHY);
+          setTransition(DEFAULT_SLIDE_TRANSITION);
           setActiveSlideIndex(0);
         }
       }
@@ -276,6 +286,7 @@ export default function WritePage() {
     setSlides([]);
     setDeckWidgets([]);
     setTypography(DEFAULT_DECK_TYPOGRAPHY);
+    setTransition(DEFAULT_SLIDE_TRANSITION);
     setActiveSlideIndex(0);
   }
 
@@ -291,6 +302,7 @@ export default function WritePage() {
             mdx: effectiveMdx,
             slides: effectiveSlides,
             typography,
+            transition,
           });
           setDecks((prev) =>
             prev.map((d) => (d.id === updated.id ? updated : d))
@@ -304,6 +316,7 @@ export default function WritePage() {
             mdx: effectiveMdx,
             slides: effectiveSlides,
             typography,
+            transition,
           });
           setDecks((prev) => [...prev, deck]);
           setActiveDeckId(deck.id);
@@ -317,7 +330,7 @@ export default function WritePage() {
         setSaving(false);
       }
     },
-    [activeDeckId, slides, title, mdx, typography]
+    [activeDeckId, slides, title, mdx, typography, transition]
   );
 
   // Typography saves on its own, like a rename, so the panel needs no save
@@ -351,6 +364,27 @@ export default function WritePage() {
   useEffect(() => {
     latestSlidesRef.current = { deckId: activeDeckId, slides };
   }, [activeDeckId, slides]);
+
+  // The slide transition saves on its own, like typography. A deck that has
+  // never been saved keeps it in state until its first save.
+  function handleTransitionChange(next: SlideTransitionId) {
+    if (next === transition) {
+      return;
+    }
+    setTransition(next);
+    if (!activeDeckId) {
+      return;
+    }
+    const deckId = activeDeckId;
+    setDecks((prev) =>
+      prev.map((d) => (d.id === deckId ? { ...d, transition: next } : d))
+    );
+    updateDeckAction(deckId, { transition: next }).catch((err: unknown) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to save transition."
+      );
+    });
+  }
 
   // Speaker notes save on their own, debounced like typography, so the notes
   // window and phone show them without pressing Save. Only a change to an
@@ -429,6 +463,53 @@ export default function WritePage() {
     );
     setSlides(nextSlides);
     setTypographyPreview(null);
+    scheduleSlidesSave(nextSlides);
+  }
+
+  /** Sets how one slide enters; undefined makes it follow the deck again. */
+  function updateSlideTransition(
+    index: number,
+    next: SlideTransitionId | undefined
+  ) {
+    const slide = slides[index];
+    if (!slide || slide.transition === next) {
+      return;
+    }
+    const nextSlides = slides.map((s, i) =>
+      i === index ? { ...s, transition: next } : s
+    );
+    setSlides(nextSlides);
+    scheduleSlidesSave(nextSlides);
+  }
+
+  /** Default transition on every slide: resets the deck and drops every slide's own. */
+  function handleResetAllTransitions() {
+    handleTransitionChange(DEFAULT_SLIDE_TRANSITION);
+    if (!slides.some((slide) => slide.transition)) {
+      return;
+    }
+    const nextSlides = slides.map((slide) =>
+      slide.transition ? { ...slide, transition: undefined } : slide
+    );
+    setSlides(nextSlides);
+    scheduleSlidesSave(nextSlides);
+  }
+
+  /**
+   * Back to a clean deck: default transition and typography for the deck,
+   * and every slide drops its own transition, typography and speaker notes.
+   * Slide layouts are kept.
+   */
+  function handleResetAllSlides() {
+    handleTypographyChange(DEFAULT_DECK_TYPOGRAPHY);
+    handleTransitionChange(DEFAULT_SLIDE_TRANSITION);
+    const nextSlides = slides.map((slide) => ({
+      ...slide,
+      speakerNotes: "",
+      transition: undefined,
+      typography: undefined,
+    }));
+    setSlides(nextSlides);
     scheduleSlidesSave(nextSlides);
   }
 
@@ -545,6 +626,7 @@ export default function WritePage() {
           mdx,
           slides,
           typography,
+          transition,
         });
         setDecks((prev) => [...prev, deck]);
         setActiveDeckId(deck.id);
@@ -850,6 +932,29 @@ export default function WritePage() {
       ? resolveSlideTypography(typography, slideTypographyOverride)
       : typography,
   };
+  // Transitions share the Fonts scope: a selected slide in Layout edits how
+  // that slide enters; otherwise the panel edits the whole deck.
+  const slideTransitionOverride = isSlideTypographyScope
+    ? activeSlide?.transition
+    : undefined;
+  const transitionControls: TransitionsPanelControls = {
+    canResetAll:
+      transition !== DEFAULT_SLIDE_TRANSITION ||
+      slides.some((slide) => slide.transition),
+    deckValue: transition,
+    onResetAll: handleResetAllTransitions,
+    onChange: (next) => {
+      if (isSlideTypographyScope) {
+        updateSlideTransition(activeSlideIndex, next ?? undefined);
+      } else if (next) {
+        handleTransitionChange(next);
+      }
+    },
+    overridden: Boolean(slideTransitionOverride),
+    scope: effectiveTypographyScope,
+    slideLabel: slideTypographyLabel,
+    value: slideTransitionOverride ?? transition,
+  };
   // The sidebar's Notes row opens the notes dialog for the selected slide.
   const notesRow = activeSlide
     ? {
@@ -953,6 +1058,7 @@ export default function WritePage() {
           onUploadMarkdown={() => fileInputRef.current?.click()}
           onUploadWidgetToLibrary={handleUploadWidgetToLibrary}
           previewTypography={previewTypography}
+          transitionControls={transitionControls}
           typesetControls={typesetControls}
           uploadError={uploadError}
           uploading={uploading}
@@ -963,6 +1069,16 @@ export default function WritePage() {
           activeDeckId={activeDeckId}
           activeSlide={activeSlide}
           activeSlideIndex={activeSlideIndex}
+          canResetAllSlides={
+            transition !== DEFAULT_SLIDE_TRANSITION ||
+            !isDefaultDeckTypography(typography) ||
+            slides.some(
+              (slide) =>
+                slide.transition ||
+                slide.typography ||
+                slide.speakerNotes?.trim()
+            )
+          }
           canvasTypography={canvasTypography}
           decks={decks}
           deckWidgets={deckWidgets}
@@ -977,9 +1093,11 @@ export default function WritePage() {
           onEditDeckTypography={handleEditDeckTypography}
           onLayoutChange={handleSlideLayoutChange}
           onRenameDeck={handleRenameDeck}
+          onResetAllSlides={handleResetAllSlides}
           onSelectDeck={handleSelectDeck}
           onSelectSlide={handleSelectSlide}
           slides={slides}
+          transitionControls={transitionControls}
           typesetControls={typesetControls}
           typographyScope={effectiveTypographyScope}
           unplacedSectionCount={unplacedSectionCount}
