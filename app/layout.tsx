@@ -1,23 +1,13 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import { ViewTransitions } from "next-view-transitions";
 
 import "./globals.css";
+import { fontVariableClassNames } from "@/app/fonts";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-
-const fontSans = Geist({
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
-
-const fontMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.better-slides.com"),
@@ -95,12 +85,7 @@ export default function RootLayout({
   return (
     <ViewTransitions>
       <html
-        className={cn(
-          "antialiased",
-          fontMono.variable,
-          "font-sans",
-          fontSans.variable
-        )}
+        className={cn("antialiased", "font-sans", fontVariableClassNames)}
         lang="en"
         suppressHydrationWarning
       >

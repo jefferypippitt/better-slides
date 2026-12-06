@@ -11,9 +11,31 @@ import {
   DeckSidebarDialogs,
   type KeybindDialogTarget,
 } from "@/components/editor/sidebar/deck-sidebar-dialogs";
-import { ElementsSection } from "@/components/editor/sidebar/elements-section";
-import { NavigationKeybindsSection } from "@/components/editor/sidebar/navigation-keybinds-section";
+import {
+  ELEMENTS_PANEL_ID,
+  ElementsPanel,
+} from "@/components/editor/sidebar/elements-panel";
+import {
+  NAVIGATION_KEYBINDS_PANEL_ID,
+  NavigationKeybindsPanel,
+} from "@/components/editor/sidebar/navigation-keybinds-panel";
+import { PanelToggleRow } from "@/components/editor/sidebar/panel-toggle-row";
+import {
+  PRESENTER_PANEL_ID,
+  PresenterPanel,
+} from "@/components/editor/sidebar/presenter-panel";
+import {
+  TYPESET_PANEL_ID,
+  TypesetPanel,
+  type TypesetPanelControls,
+} from "@/components/editor/sidebar/typeset-panel";
 import { UserMenu } from "@/components/editor/sidebar/user-menu";
+import {
+  WIDGETS_PANEL_ID,
+  WidgetsPanel,
+  type WidgetsPanelControls,
+} from "@/components/editor/sidebar/widgets-panel";
+import { NOTES_DIALOG_ID } from "@/components/editor/write/write-speaker-notes-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,15 +64,30 @@ import {
 } from "@/lib/navigation-keybinds";
 import type { ShapeType } from "@/lib/shapes";
 
+/** The panels that open beside the sidebar; only one is open at a time. */
+type SidebarPanel = "elements" | "widgets" | "keybinds" | "presenter" | "fonts";
+
+/** The Notes row opens the selected slide's notes dialog, not a panel. */
+export interface NotesRowControls {
+  onToggle: () => void;
+  open: boolean;
+}
+
 interface DeckSidebarProps {
   activeDeckId: string | null;
   decks: Deck[];
+  /** Without these there is no Notes row (there are no slides to annotate). */
+  notes?: NotesRowControls;
   onAddElement?: (element: Omit<CanvasBox, "id">) => void;
   onDeleteAllDecks?: () => void | Promise<void>;
   onDeleteDeck: (id: string) => void | Promise<void>;
   onRenameDeck: (id: string, newTitle: string) => void;
   onSelectDeck: (id: string) => void;
   showElementActions?: boolean;
+  /** State and actions for the typography panel opened from the Fonts row. */
+  typesetControls: TypesetPanelControls;
+  /** Uploaded TSX widgets; without these there is no Widgets row. */
+  widgets?: WidgetsPanelControls;
 }
 
 function getCurrentTargetKey(
@@ -109,7 +146,10 @@ export function DeckSidebar({
   onSelectDeck,
   onDeleteDeck,
   onRenameDeck,
+  notes,
+  widgets,
   showElementActions = false,
+  typesetControls,
 }: DeckSidebarProps) {
   const [deleteTarget, setDeleteTarget] = useState<Deck | null>(null);
   const [deleteAllDecksDialogOpen, setDeleteAllDecksDialogOpen] =
@@ -140,6 +180,7 @@ export function DeckSidebar({
   );
   const [navigationKeybinds, setNavigationKeybinds] =
     useState<NavigationKeybinds>(DEFAULT_NAVIGATION_KEYBINDS);
+  const [openPanel, setOpenPanel] = useState<SidebarPanel | null>(null);
   const [keybindDialogOpen, setKeybindDialogOpen] = useState(false);
   const [keybindDialogTarget, setKeybindDialogTarget] =
     useState<KeybindDialogTarget | null>(null);
@@ -330,6 +371,20 @@ export function DeckSidebar({
     }
   }
 
+  const elementsPanelOpen = openPanel === "elements" && showElementActions;
+  const widgetsPanelOpen =
+    openPanel === "widgets" && showElementActions && Boolean(widgets);
+  // Presenter tools need a saved deck: the notes window and QR use its id.
+  const presenterPanelOpen = openPanel === "presenter" && Boolean(activeDeckId);
+
+  function togglePanel(panel: SidebarPanel) {
+    if (openPanel === "fonts") {
+      // Leaving the typography panel drops any font still being previewed.
+      typesetControls.onPreview(null);
+    }
+    setOpenPanel(openPanel === panel ? null : panel);
+  }
+
   return (
     <>
       <aside className="flex h-full w-48 shrink-0 flex-col border-r">
@@ -412,63 +467,49 @@ export function DeckSidebar({
 
         <div className="border-t px-3 py-2">
           <div className="pb-2">
-            <ElementsSection
-              onAddPageNumber={() =>
-                onAddElement?.({
-                  kind: "page-number",
-                  x: 80,
-                  y: 88,
-                  w: 18,
-                  h: 10,
-                })
-              }
-              onAddTimer={() =>
-                onAddElement?.({
-                  kind: "timer",
-                  x: 2,
-                  y: 88,
-                  w: 18,
-                  h: 10,
-                })
-              }
-              onOpenEmoji={() => setEmojiDialogOpen(true)}
-              onOpenImage={() => {
-                setImageUrlValue("");
-                setImageDialogOpen(true);
-              }}
-              onOpenSeparator={() => setSeparatorDialogOpen(true)}
-              onOpenShape={() => setShapeDialogOpen(true)}
-              onOpenText={() => {
-                setTextValue("");
-                setTextDialogOpen(true);
-              }}
-              onOpenTwitter={() => {
-                setTwitterUrlValue("");
-                setTwitterDialogOpen(true);
-              }}
-              onOpenUrlQr={() => {
-                setUrlQrValue("");
-                setUrlQrDialogOpen(true);
-              }}
-              onOpenYoutube={() => {
-                setYoutubeUrlValue("");
-                setYoutubeDialogOpen(true);
-              }}
-              showElementActions={showElementActions}
+            <PanelToggleRow
+              disabled={!showElementActions}
+              label="Elements"
+              onToggle={() => togglePanel("elements")}
+              open={elementsPanelOpen}
+              panelId={ELEMENTS_PANEL_ID}
             />
-            <NavigationKeybindsSection
-              onSetNextKey={() => {
-                setKeybindDialogTarget("nextKey");
-                setPendingKeybindValue(navigationKeybinds.nextKey);
-                setKeybindDialogError(null);
-                setKeybindDialogOpen(true);
-              }}
-              onSetPrevKey={() => {
-                setKeybindDialogTarget("prevKey");
-                setPendingKeybindValue(navigationKeybinds.prevKey);
-                setKeybindDialogError(null);
-                setKeybindDialogOpen(true);
-              }}
+            {widgets && (
+              <PanelToggleRow
+                disabled={!showElementActions}
+                label="Widgets"
+                onToggle={() => togglePanel("widgets")}
+                open={widgetsPanelOpen}
+                panelId={WIDGETS_PANEL_ID}
+              />
+            )}
+            <PanelToggleRow
+              label="Navigation Keybinds"
+              onToggle={() => togglePanel("keybinds")}
+              open={openPanel === "keybinds"}
+              panelId={NAVIGATION_KEYBINDS_PANEL_ID}
+            />
+            {notes && (
+              <PanelToggleRow
+                label="Notes"
+                onToggle={notes.onToggle}
+                open={notes.open}
+                panelId={NOTES_DIALOG_ID}
+              />
+            )}
+            {activeDeckId && (
+              <PanelToggleRow
+                label="Presenter"
+                onToggle={() => togglePanel("presenter")}
+                open={presenterPanelOpen}
+                panelId={PRESENTER_PANEL_ID}
+              />
+            )}
+            <PanelToggleRow
+              label="Fonts"
+              onToggle={() => togglePanel("fonts")}
+              open={openPanel === "fonts"}
+              panelId={TYPESET_PANEL_ID}
             />
           </div>
           <div className="-mx-3 mt-2 border-t pt-2">
@@ -483,6 +524,79 @@ export function DeckSidebar({
           </div>
         </div>
       </aside>
+
+      {elementsPanelOpen && (
+        <ElementsPanel
+          onAddPageNumber={() =>
+            onAddElement?.({
+              kind: "page-number",
+              x: 80,
+              y: 88,
+              w: 18,
+              h: 10,
+            })
+          }
+          onAddTimer={() =>
+            onAddElement?.({
+              kind: "timer",
+              x: 2,
+              y: 88,
+              w: 18,
+              h: 10,
+            })
+          }
+          onOpenEmoji={() => setEmojiDialogOpen(true)}
+          onOpenImage={() => {
+            setImageUrlValue("");
+            setImageDialogOpen(true);
+          }}
+          onOpenSeparator={() => setSeparatorDialogOpen(true)}
+          onOpenShape={() => setShapeDialogOpen(true)}
+          onOpenText={() => {
+            setTextValue("");
+            setTextDialogOpen(true);
+          }}
+          onOpenTwitter={() => {
+            setTwitterUrlValue("");
+            setTwitterDialogOpen(true);
+          }}
+          onOpenUrlQr={() => {
+            setUrlQrValue("");
+            setUrlQrDialogOpen(true);
+          }}
+          onOpenYoutube={() => {
+            setYoutubeUrlValue("");
+            setYoutubeDialogOpen(true);
+          }}
+        />
+      )}
+
+      {widgetsPanelOpen && widgets && <WidgetsPanel controls={widgets} />}
+
+      {presenterPanelOpen && activeDeckId && (
+        <PresenterPanel deckId={activeDeckId} />
+      )}
+
+      {openPanel === "keybinds" && (
+        <NavigationKeybindsPanel
+          nextKey={navigationKeybinds.nextKey}
+          onSetNextKey={() => {
+            setKeybindDialogTarget("nextKey");
+            setPendingKeybindValue(navigationKeybinds.nextKey);
+            setKeybindDialogError(null);
+            setKeybindDialogOpen(true);
+          }}
+          onSetPrevKey={() => {
+            setKeybindDialogTarget("prevKey");
+            setPendingKeybindValue(navigationKeybinds.prevKey);
+            setKeybindDialogError(null);
+            setKeybindDialogOpen(true);
+          }}
+          prevKey={navigationKeybinds.prevKey}
+        />
+      )}
+
+      {openPanel === "fonts" && <TypesetPanel controls={typesetControls} />}
 
       <DeckSidebarDialogs
         canSavePendingKeybind={canSavePendingKeybind}

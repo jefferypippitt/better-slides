@@ -3,6 +3,7 @@
 import { X } from "@phosphor-icons/react";
 import { useTransitionRouter } from "next-view-transitions";
 import { useCallback } from "react";
+import { END_PRESENTATION_EVENT } from "@/lib/presenter-sync-client";
 
 interface SlideChromeProps {
   deckId: string;
@@ -25,11 +26,18 @@ export function SlideChrome({ deckId, total, syncEndpoint }: SlideChromeProps) {
 
   const handleEnd = useCallback(() => {
     if (syncEndpoint) {
-      fetch(syncEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slide: 0, total }),
-      }).catch(() => undefined);
+      // The deck sends "ended" in order after its own pending slide change;
+      // only if no deck handled it is it sent from here.
+      const handledByDeck = !window.dispatchEvent(
+        new Event(END_PRESENTATION_EVENT, { cancelable: true })
+      );
+      if (!handledByDeck) {
+        fetch(syncEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slide: 0, total }),
+        }).catch(() => undefined);
+      }
 
       const endChannelName = getChannelName(syncEndpoint);
       if (endChannelName) {

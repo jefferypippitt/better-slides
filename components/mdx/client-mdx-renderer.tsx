@@ -14,6 +14,8 @@ interface ClientMdxRendererProps {
   emptyText?: string;
   loadingText?: string;
   source: string;
+  /** Render inside a typeset container: typeset styles the HTML elements. */
+  typeset?: boolean;
   uploadedWidgets?: UploadedDeckWidget[];
 }
 
@@ -22,14 +24,15 @@ export function ClientMdxRenderer({
   emptyText = "No content",
   loadingText = "Rendering…",
   source,
+  typeset = false,
   uploadedWidgets = [],
 }: ClientMdxRendererProps) {
   const [serialized, setSerialized] = useState<MDXRemoteSerializeResult | null>(
     null
   );
   const components = useMemo(
-    () => resolveMdxComponents(source, uploadedWidgets),
-    [source, uploadedWidgets]
+    () => resolveMdxComponents(source, uploadedWidgets, { typeset }),
+    [source, uploadedWidgets, typeset]
   );
 
   useEffect(() => {

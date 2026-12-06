@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./typeset.css";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "../components/slides/styles.css";
@@ -210,6 +211,36 @@
   body {
     letter-spacing: var(--tracking-normal);
     @apply bg-background text-foreground;
+  }
+}
+
+/*
+ * Typeset preset for markdown inside slides (see app/typeset.css). Each value
+ * comes from the deck's typography (lib/deck-typeset.ts), which sets the
+ * --slide-* variables on the slide frame; the fallbacks match the defaults.
+ */
+@layer components {
+  .typeset-slide {
+    --typeset-font-body: var(--slide-font-body, inherit);
+    --typeset-font-heading: var(--slide-font-heading, var(--font-sans));
+    --typeset-font-mono: var(--slide-font-mono, var(--font-mono));
+    --typeset-size: calc(1em * var(--slide-text-scale, 1));
+    --typeset-leading: var(--slide-leading, 1.45);
+    --typeset-flow: var(--slide-flow, 0.75em);
+  }
+
+  /* Typeset spaces list items by a fixed 0.5em. On slides, bullets are most of
+     the body text, so they follow Flow too. Components keep their own styles. */
+  .typeset-slide
+  li:not(:where(.not-typeset *, [data-not-typeset] *, [data-slot] *)) {
+    margin-block-start: calc(var(--typeset-flow) * 0.5);
+  }
+  .typeset-slide
+    :where(ul, ol)
+    > li:first-child:not(
+      :where(.not-typeset *, [data-not-typeset] *, [data-slot] *)
+    ) {
+    margin-block-start: 0;
   }
 }
 

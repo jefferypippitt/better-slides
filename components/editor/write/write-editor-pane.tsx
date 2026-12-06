@@ -2,7 +2,8 @@
 
 import type { ComponentType } from "react";
 import { DeckSidebar } from "@/components/editor/deck-sidebar";
-import { SlideOrganizer } from "@/components/editor/slide-organizer";
+import { MarkdownPreview } from "@/components/editor/markdown-preview";
+import type { TypesetPanelControls } from "@/components/editor/sidebar/typeset-panel";
 import {
   Menubar,
   MenubarContent,
@@ -11,6 +12,7 @@ import {
   MenubarSeparator,
   MenubarTrigger,
 } from "@/components/ui/menubar";
+import type { DeckTypography } from "@/lib/deck-typeset";
 import type { Deck } from "@/lib/decks";
 import type { MarkdownSection } from "@/lib/sections";
 
@@ -19,53 +21,55 @@ interface MdxEditorProps {
   value: string;
 }
 
+export type EditorSubView = "text" | "preview";
+
 interface WriteEditorPaneProps {
   activeDeckId: string | null;
   decks: Deck[];
-  editorSubView: "outline" | "text";
+  /** Deck widgets, so the Preview tab can render uploaded components. */
+  deckWidgets: Deck["widgets"];
+  editorSubView: EditorSubView;
   MdxEditorComponent: ComponentType<MdxEditorProps>;
   mdx: string;
   mdxSections: MarkdownSection[];
-  onAttachWidget: (sectionId: string, componentName: string | null) => void;
   onClear: () => void;
   onDeleteAllDecks: () => void | Promise<void>;
   onDeleteDeck: (id: string) => void | Promise<void>;
   onMdxChange: (value: string) => void;
   onRenameDeck: (id: string, newTitle: string) => void;
-  onReorderSections: (newContents: string[]) => void;
   onSelectDeck: (id: string) => void;
-  onSetEditorSubView: (next: "outline" | "text") => void;
+  onSetEditorSubView: (next: EditorSubView) => void;
   onUploadMarkdown: () => void;
   onUploadWidgetToLibrary: () => void;
-  sectionWidgetMap: Record<string, string | undefined>;
+  /** Typography for the Preview tab: the saved one plus any hover preview. */
+  previewTypography: DeckTypography;
+  typesetControls: TypesetPanelControls;
   uploadError: string;
   uploading: boolean;
-  widgetNames: string[];
   widgetUploading: boolean;
 }
 
 export function WriteEditorPane({
+  typesetControls,
+  previewTypography,
   activeDeckId,
   decks,
+  deckWidgets,
   editorSubView,
   mdx,
   mdxSections,
   MdxEditorComponent,
-  onAttachWidget,
   onClear,
   onDeleteAllDecks,
   onDeleteDeck,
   onMdxChange,
   onRenameDeck,
-  onReorderSections,
   onSelectDeck,
   onSetEditorSubView,
   onUploadMarkdown,
   onUploadWidgetToLibrary,
-  sectionWidgetMap,
   uploadError,
   uploading,
-  widgetNames,
   widgetUploading,
 }: WriteEditorPaneProps) {
   return (
@@ -78,6 +82,7 @@ export function WriteEditorPane({
         onRenameDeck={onRenameDeck}
         onSelectDeck={onSelectDeck}
         showElementActions={false}
+        typesetControls={typesetControls}
       />
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1">
@@ -95,27 +100,23 @@ export function WriteEditorPane({
                 <MenubarItem disabled={uploading} onSelect={onUploadMarkdown}>
                   {uploading ? "Importing…" : "Upload Markdown"}
                 </MenubarItem>
-              </MenubarContent>
-            </MenubarMenu>
-            <MenubarMenu>
-              <MenubarTrigger
-                className={editorSubView === "outline" ? "bg-muted" : ""}
-                onClick={() => onSetEditorSubView("outline")}
-              >
-                Organize
-              </MenubarTrigger>
-              <MenubarContent>
-                <MenubarItem disabled>{mdxSections.length} nodes</MenubarItem>
-                <MenubarSeparator />
                 <MenubarItem
                   disabled={widgetUploading}
                   onSelect={onUploadWidgetToLibrary}
                 >
                   {widgetUploading
-                    ? "Uploading component…"
-                    : "Upload Component"}
+                    ? "Uploading widget…"
+                    : "Upload Widget (.tsx)"}
                 </MenubarItem>
               </MenubarContent>
+            </MenubarMenu>
+            <MenubarMenu>
+              <MenubarTrigger
+                className={editorSubView === "preview" ? "bg-muted" : ""}
+                onClick={() => onSetEditorSubView("preview")}
+              >
+                Preview
+              </MenubarTrigger>
             </MenubarMenu>
           </Menubar>
           {uploadError && (
@@ -124,15 +125,17 @@ export function WriteEditorPane({
         </div>
 
         <div className="min-h-0 flex-1 overflow-hidden">
-          {editorSubView === "text" ? (
+          {editorSubView === "text" && (
             <MdxEditorComponent onChange={onMdxChange} value={mdx} />
-          ) : (
-            <SlideOrganizer
-              onAttachWidget={onAttachWidget}
-              onReorder={onReorderSections}
+          )}
+          {editorSubView === "preview" && (
+            <MarkdownPreview
               sections={mdxSections}
-              sectionWidgetMap={sectionWidgetMap}
-              widgetNames={widgetNames}
+              typography={previewTypography}
+              uploadedWidgets={deckWidgets.map((widget) => ({
+                compiledJs: widget.compiledJs,
+                componentName: widget.componentName,
+              }))}
             />
           )}
         </div>

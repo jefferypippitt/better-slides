@@ -11,13 +11,52 @@ import { redis } from "@/lib/redis";
 export const PRESENCE_TTL_MS = 10_000;
 const SYNC_TTL_S = 86_400;
 
+/**
+ * Writes a slide change atomically: numbers it and stores it in one step, so
+ * two changes arriving together are stored in the order they are numbered.
+ * Once the presentation ended (slide 0), a remote's slide change that was
+ * already on its way is rejected; only the deck starts it again.
+ *
+ * KEYS: sync state, version counter. ARGV: role, state JSON, TTL seconds.
+ */
+const WRITE_SYNC_STATE_SCRIPT = `
+local current = redis.call("GET", KEYS[1])
+local state = cjson.decode(ARGV[2])
+if ARGV[1] == "remote" and state.slide ~= 0 and current then
+  local ok, stored = pcall(cjson.decode, current)
+  if ok and type(stored) == "table" and stored.slide == 0 then
+    return -1
+  end
+end
+local version = redis.call("INCR", KEYS[2])
+state.version = version
+redis.call("SET", KEYS[1], cjson.encode(state), "EX", ARGV[3])
+redis.call("EXPIRE", KEYS[2], ARGV[3])
+return version
+`;
+const REJECTED_AFTER_END = -1;
+
 export interface SyncState {
   slide: number;
+  /** Which open view made this change, so it can ignore its own echo. */
+  source?: string;
   total: number;
+  /**
+   * Increases with every change to this deck, in the order the server
+   * received them, so views can ignore updates older than ones they made.
+   */
+  version?: number;
 }
+
+/** A view's id: letters, digits, "-" or "_", at most 64 characters. */
+const SOURCE_ID_RE = /^[\w-]{1,64}$/;
 
 export function syncKey(deckId: string): string {
   return `sync:${deckId}`;
+}
+
+function versionKey(deckId: string): string {
+  return `sync-version:${deckId}`;
 }
 
 export function presenceKey(deckId: string): string {
@@ -145,8 +184,10 @@ export async function postPresenterSyncResponse(
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { slide, total } = (body ?? {}) as {
+  const { role, slide, source, total } = (body ?? {}) as {
+    role?: unknown;
     slide?: unknown;
+    source?: unknown;
     total?: unknown;
   };
   if (!(isValidSyncField(slide, 0) && isValidSyncField(total, 1))) {
@@ -159,7 +200,24 @@ export async function postPresenterSyncResponse(
     );
   }
 
-  const state: SyncState = { slide, total };
-  await redis.set(syncKey(deckId), state, { ex: SYNC_TTL_S });
-  return NextResponse.json({ ok: true });
+  const state: Omit<SyncState, "version"> = {
+    slide,
+    total,
+    ...(typeof source === "string" && SOURCE_ID_RE.test(source)
+      ? { source }
+      : {}),
+  };
+  const version = await redis.eval<string[], number>(
+    WRITE_SYNC_STATE_SCRIPT,
+    [syncKey(deckId), versionKey(deckId)],
+    [
+      role === "remote" ? "remote" : "deck",
+      JSON.stringify(state),
+      String(SYNC_TTL_S),
+    ]
+  );
+  if (version === REJECTED_AFTER_END) {
+    return NextResponse.json({ ok: false, ended: true });
+  }
+  return NextResponse.json({ ok: true, version });
 }

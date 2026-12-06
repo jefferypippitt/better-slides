@@ -46,3 +46,22 @@ export function parseMarkdownSections(mdx: string): MarkdownSection[] {
 
   return [...leadingSection, ...headingSections];
 }
+
+const SECTION_HEADING_LINE_RE = /^#{1,6}\s+/;
+
+/**
+ * Whether the section starts with a heading line. The block before a deck's
+ * first heading does not: it gets the placeholder heading "Intro".
+ */
+export function hasSectionHeading(section: MarkdownSection): boolean {
+  const first = section.content.split("\n")[0]?.trimStart() ?? "";
+  return SECTION_HEADING_LINE_RE.test(first);
+}
+
+/** A section's markdown without its heading line (the content under it). */
+export function getSectionBody(section: MarkdownSection): string {
+  if (hasSectionHeading(section)) {
+    return section.content.split("\n").slice(1).join("\n").trim();
+  }
+  return section.content.trim();
+}

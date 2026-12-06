@@ -1,11 +1,10 @@
 "use client";
 
-import { Copy, Microphone, X } from "@phosphor-icons/react";
+import { Microphone } from "@phosphor-icons/react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -19,15 +18,15 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import type { SlideLayout } from "@/lib/decks";
 
+export const NOTES_DIALOG_ID = "slide-notes-dialog";
+
 interface WriteSpeakerNotesDialogProps {
-  copiedNotes: boolean;
   dictatingNotes: boolean;
   notesDialogOpen: boolean;
   notesMaxLength: number;
   notesSpeechError: string | null;
   onClearNotes: () => void;
   onClose: () => void;
-  onCopyNotes: () => void;
   onNotesChange: (value: string) => void;
   onNotesDialogOpenChange: (open: boolean) => void;
   onToggleDictation: () => void;
@@ -37,14 +36,12 @@ interface WriteSpeakerNotesDialogProps {
 }
 
 export function WriteSpeakerNotesDialog({
-  copiedNotes,
   dictatingNotes,
   notesDialogOpen,
   notesMaxLength,
   notesSpeechError,
   onClearNotes,
   onClose,
-  onCopyNotes,
   onNotesDialogOpenChange,
   onNotesChange,
   onToggleDictation,
@@ -52,13 +49,16 @@ export function WriteSpeakerNotesDialog({
   slideIndexLabel,
   speechSupported,
 }: WriteSpeakerNotesDialogProps) {
+  const notes = slide?.speakerNotes ?? "";
+  const nearLimit = notes.length >= notesMaxLength * 0.9;
   return (
     <Dialog onOpenChange={onNotesDialogOpenChange} open={notesDialogOpen}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl" id={NOTES_DIALOG_ID}>
         <DialogHeader>
-          <DialogTitle>Slide notes</DialogTitle>
-          <DialogDescription>
-            Add presenter notes for slide {slideIndexLabel + 1}.
+          <DialogTitle>Slide Notes for {slideIndexLabel + 1}</DialogTitle>
+          {/* Screen readers still get a description; it is not shown. */}
+          <DialogDescription className="sr-only">
+            Presenter notes for slide {slideIndexLabel + 1}.
           </DialogDescription>
         </DialogHeader>
 
@@ -66,30 +66,12 @@ export function WriteSpeakerNotesDialog({
           <InputGroup className="h-auto">
             <InputGroupAddon align="block-start" className="border-b">
               <InputGroupButton
-                aria-label="Clear notes"
-                className="ml-auto"
-                onClick={onClearNotes}
-                size="icon-xs"
-                title="Clear notes"
-                variant="outline"
-              >
-                <X size={12} />
-              </InputGroupButton>
-              <InputGroupButton
-                aria-label="Copy notes"
-                onClick={onCopyNotes}
-                size="icon-xs"
-                title="Copy notes"
-                variant="outline"
-              >
-                <Copy size={12} />
-              </InputGroupButton>
-              <InputGroupButton
                 aria-label={
                   dictatingNotes
                     ? "Stop speech dictation"
                     : "Start speech dictation"
                 }
+                className="ml-auto"
                 disabled={!speechSupported}
                 onClick={onToggleDictation}
                 size="icon-xs"
@@ -108,7 +90,7 @@ export function WriteSpeakerNotesDialog({
               maxLength={notesMaxLength}
               onChange={(e) => onNotesChange(e.target.value)}
               placeholder="Write what you want to remember while presenting this slide..."
-              value={slide.speakerNotes ?? ""}
+              value={notes}
             />
             <InputGroupAddon align="block-end" className="border-t">
               {notesSpeechError && (
@@ -117,29 +99,24 @@ export function WriteSpeakerNotesDialog({
                 </InputGroupText>
               )}
               <InputGroupText
-                className={
-                  !copiedNotes &&
-                  (slide.speakerNotes ?? "").length >= notesMaxLength * 0.9
-                    ? "text-destructive"
-                    : undefined
-                }
+                className={nearLimit ? "text-destructive" : undefined}
               >
-                {copiedNotes
-                  ? "Copied to clipboard"
-                  : `${(slide.speakerNotes ?? "").length} / ${notesMaxLength}`}
+                {notes.length} / {notesMaxLength}
               </InputGroupText>
               <InputGroupButton
                 className="ml-auto"
-                onClick={onClose}
+                onClick={onClearNotes}
                 size="sm"
-                variant="default"
+                variant="outline"
               >
+                Clear
+              </InputGroupButton>
+              <InputGroupButton onClick={onClose} size="sm" variant="default">
                 Done
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         )}
-        <DialogFooter showCloseButton />
       </DialogContent>
     </Dialog>
   );

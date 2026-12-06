@@ -46,7 +46,7 @@ export function SlideTitle({ children, className }: SlideChildrenProps) {
   return (
     <h1
       className={cn(
-        "font-black text-4xl leading-none tracking-[-0.04em] sm:text-5xl md:text-6xl lg:text-7xl",
+        "font-(family-name:--slide-font-heading) font-black text-4xl leading-none tracking-[-0.04em] sm:text-5xl md:text-6xl lg:text-7xl",
         className
       )}
     >
@@ -61,7 +61,7 @@ export function SlideSubtitle({ children, className }: SlideChildrenProps) {
   return (
     <p
       className={cn(
-        "text-lg text-muted-foreground leading-snug sm:text-xl md:text-2xl",
+        "font-(family-name:--slide-font-heading) text-lg text-muted-foreground leading-snug sm:text-xl md:text-2xl",
         className
       )}
     >

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowSquareOut, Copy, QrCode, X } from "@phosphor-icons/react";
+import { X } from "@phosphor-icons/react";
 import Image from "next/image";
 import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 import { MDXRemote } from "next-mdx-remote";
@@ -17,6 +17,7 @@ import {
   resolveMdxComponents,
   type UploadedDeckWidget,
 } from "@/components/mdx/component-registry";
+import { FitToBox } from "@/components/mdx/fit-to-box";
 import { Badge } from "@/components/ui/badge";
 import {
   CORNER_RADIUS_CLASSES,
@@ -24,19 +25,39 @@ import {
   type CornerRadius,
   DEFAULT_CORNER_RADIUS,
 } from "@/lib/corner-radius";
+import {
+  DEFAULT_DECK_TYPOGRAPHY,
+  type DeckTypography,
+  getDeckTypographyStyle,
+  SLIDE_MARKDOWN_BODY_CLASSES,
+  SLIDE_SECTION_HEADING_CLASSES,
+  SLIDE_TEXT_STYLE_CLASSES,
+} from "@/lib/deck-typeset";
 import type { CanvasBox as DeckCanvasBox } from "@/lib/decks";
 import { parseMarkdownSections } from "@/lib/sections";
 import { SHAPE_CLIP_PATHS } from "@/lib/shapes";
+import {
+  createWidgetBox,
+  findWidgetTagNames,
+  getWidgetBoxNames,
+  removeWidgetTags,
+  WIDGET_BOX_SIZE,
+  WIDGET_DRAG_TYPE,
+} from "@/lib/widget-boxes";
+
+/** How far each extra widget added at once is offset, in % of the slide. */
+const WIDGET_STAGGER = 4;
 
 export type { CanvasBox } from "@/lib/decks";
 
 interface LayoutCanvasProps {
   initialLayout?: DeckCanvasBox[];
   mdx: string;
-  notesPath?: string;
   onLayoutChange?: (layout: DeckCanvasBox[]) => void;
   qrPath?: string;
   showSectionsSidebar?: boolean;
+  /** Deck fonts per role; the canvas previews them like the presented slide. */
+  typography?: DeckTypography;
   uploadedWidgets?: UploadedDeckWidget[];
 }
 
@@ -57,8 +78,6 @@ const SNAP_THRESHOLD = 1.25;
 const CENTER_SNAP_THRESHOLD = 1.1;
 const MIN_BOX_WIDTH = 15;
 const MIN_BOX_HEIGHT = 10;
-const PUBLIC_NOTES_BASE_URL = process.env.NEXT_PUBLIC_NOTES_BASE_URL?.trim();
-const TRAILING_SLASH_RE = /\/+$/;
 const HEADING_PREFIX_RE = /^#{1,6}\s+/;
 const BULLET_LINE_RE = /^[-*+]\s+(.+)$/;
 const NUMBERED_LINE_RE = /^\d+\.\s+(.+)$/;
@@ -100,28 +119,29 @@ function areLayoutsEqual(a: DeckCanvasBox[], b: DeckCanvasBox[]): boolean {
   return true;
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: canvas editor state and interactions are intentionally co-located.
 export function LayoutCanvas({
   mdx,
   initialLayout,
-  notesPath,
   qrPath,
   onLayoutChange,
   uploadedWidgets = [],
   showSectionsSidebar = true,
+  typography = DEFAULT_DECK_TYPOGRAPHY,
 }: LayoutCanvasProps) {
   const components = useMemo(
-    () => resolveMdxComponents(mdx, uploadedWidgets),
+    () => resolveMdxComponents(mdx, uploadedWidgets, { typeset: true }),
     [mdx, uploadedWidgets]
   );
   const sections = useMemo(() => parseMarkdownSections(mdx), [mdx]);
   const [boxes, setBoxes] = useState<DeckCanvasBox[]>(initialLayout ?? []);
+  // Widgets this slide shows in their own boxes, as a stable key so section
+  // bodies are only re-serialized when one is added or removed.
+  const widgetBoxNamesKey = getWidgetBoxNames(boxes).join(",");
   const [serializedSectionBodies, setSerializedSectionBodies] = useState<
     Record<string, MDXRemoteSerializeResult>
   >({});
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
-  const [copiedNotesLink, setCopiedNotesLink] = useState(false);
   const [_historyVersion, setHistoryVersion] = useState(0);
   const [gridViewMode, setGridViewMode] = useState<GridViewMode>("lines");
   const [gridSize, setGridSize] = useState<5 | 10 | 20>(10);
@@ -142,19 +162,6 @@ export function LayoutCanvas({
   const selectedTextBox = boxes.find(
     (box) => box.id === selectedBoxId && box.kind === "text"
   );
-
-  const notesUrl = useMemo(() => {
-    if (!notesPath) {
-      return null;
-    }
-    const fallbackOrigin =
-      typeof window === "undefined" ? "" : window.location.origin;
-    const baseUrl = PUBLIC_NOTES_BASE_URL || fallbackOrigin;
-    if (!baseUrl) {
-      return notesPath;
-    }
-    return `${baseUrl.replace(TRAILING_SLASH_RE, "")}${notesPath}`;
-  }, [notesPath]);
 
   const qrImageUrl = useMemo(() => {
     if (!qrPath) {
@@ -236,10 +243,17 @@ export function LayoutCanvas({
 
   useEffect(() => {
     let cancelled = false;
+    const widgetBoxNames = widgetBoxNamesKey
+      ? widgetBoxNamesKey.split(",")
+      : [];
     async function serializeSectionBodies() {
       const entries = await Promise.all(
         sections.map(async (section) => {
-          const body = stripSectionHeading(section.content);
+          // A widget with its own box is drawn there, not in the text too.
+          const body = removeWidgetTags(
+            stripSectionHeading(section.content),
+            widgetBoxNames
+          );
           if (!body) {
             return null;
           }
@@ -270,7 +284,7 @@ export function LayoutCanvas({
     return () => {
       cancelled = true;
     };
-  }, [sections]);
+  }, [sections, widgetBoxNamesKey]);
 
   useEffect(() => {
     if (!selectedBoxId) {
@@ -357,19 +371,6 @@ export function LayoutCanvas({
     setSelectedBoxId(null);
   }
 
-  async function handleCopyNotesLink() {
-    if (!notesUrl) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(notesUrl);
-      setCopiedNotesLink(true);
-      setTimeout(() => setCopiedNotesLink(false), 1800);
-    } catch {
-      setCopiedNotesLink(false);
-    }
-  }
-
   function nextTextStyle(current: CanvasTextStyle): CanvasTextStyle {
     const currentIndex = CANVAS_TEXT_STYLE_ORDER.indexOf(current);
     const nextIndex = (currentIndex + 1) % CANVAS_TEXT_STYLE_ORDER.length;
@@ -377,13 +378,7 @@ export function LayoutCanvas({
   }
 
   function getTextStyleClasses(textStyle: CanvasTextStyle): string {
-    if (textStyle === "title") {
-      return "text-[clamp(2rem,6cqw,6rem)] font-bold leading-[0.95] tracking-tight";
-    }
-    if (textStyle === "subtitle") {
-      return "text-[clamp(1.25rem,3.5cqw,2.8rem)] font-semibold leading-tight tracking-tight";
-    }
-    return "text-[clamp(1rem,2cqw,1.5rem)] font-medium leading-snug tracking-normal";
+    return SLIDE_TEXT_STYLE_CLASSES[textStyle];
   }
 
   function getTextStyleLabel(textStyle: CanvasTextStyle): string {
@@ -400,7 +395,10 @@ export function LayoutCanvas({
     paragraphs: string[];
     listItems: string[];
   } {
-    const raw = stripSectionHeading(content);
+    const raw = removeWidgetTags(
+      stripSectionHeading(content),
+      getWidgetBoxNames(boxes)
+    );
     const lines = raw
       .split("\n")
       .map((line) => line.trim())
@@ -439,20 +437,78 @@ export function LayoutCanvas({
     };
   }
 
-  function insertSection(sectionId: string) {
+  /** A widget box of its own at (x, y), kept inside the slide. */
+  function createWidgetBoxAt(
+    componentName: string,
+    sectionId: string | undefined,
+    x: number,
+    y: number,
+    suffix = ""
+  ): DeckCanvasBox {
+    return createWidgetBox(
+      `widget-${Date.now()}${suffix}`,
+      sectionId,
+      componentName,
+      {
+        x: Math.max(0, Math.min(100 - WIDGET_BOX_SIZE.w, x)),
+        y: Math.max(0, Math.min(100 - WIDGET_BOX_SIZE.h, y)),
+        ...WIDGET_BOX_SIZE,
+      }
+    );
+  }
+
+  /**
+   * Adds a section box, plus a box of its own for each uploaded widget the
+   * section uses inline that the slide does not show yet. The widget then
+   * sizes apart from the text, which leaves it out (see removeWidgetTags).
+   */
+  function addSectionWithWidgets(sectionBox: DeckCanvasBox) {
     const prev = boxesRef.current;
-    const stagger = prev.length * 3;
-    const next = [
-      ...prev,
+    const section = sections.find((s) => s.id === sectionBox.sectionId);
+    const onSlide = new Set(getWidgetBoxNames(prev));
+    const inline = section
+      ? findWidgetTagNames(
+          section.content,
+          uploadedWidgets.map((widget) => widget.componentName)
+        ).filter((name) => !onSlide.has(name))
+      : [];
+    const widgetBoxes = inline.map((name, index) =>
+      createWidgetBoxAt(
+        name,
+        sectionBox.sectionId,
+        sectionBox.x + sectionBox.w + 2 + index * WIDGET_STAGGER,
+        sectionBox.y + index * WIDGET_STAGGER,
+        `-${index}`
+      )
+    );
+    applyNextLayout([...prev, sectionBox, ...widgetBoxes]);
+  }
+
+  function insertSection(sectionId: string) {
+    const stagger = boxesRef.current.length * 3;
+    addSectionWithWidgets(
       createBox(
         sectionId,
         Math.min(5 + stagger, 50),
         Math.min(5 + stagger, 50),
         40,
         36
+      )
+    );
+  }
+
+  /** Adds an uploaded widget to the slide as a box of its own. */
+  function insertWidget(componentName: string, x?: number, y?: number) {
+    const stagger = boxesRef.current.length * 3;
+    applyNextLayout([
+      ...boxesRef.current,
+      createWidgetBoxAt(
+        componentName,
+        undefined,
+        x ?? 30 + stagger,
+        y ?? 25 + stagger
       ),
-    ];
-    applyNextLayout(next);
+    ]);
   }
 
   function removeBox(id: string) {
@@ -717,11 +773,6 @@ export function LayoutCanvas({
     e.preventDefault();
     setDragOverCanvas(false);
 
-    const sectionId = e.dataTransfer.getData("text/plain");
-    if (!sectionId) {
-      return;
-    }
-
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
@@ -730,17 +781,29 @@ export function LayoutCanvas({
     const dropX = ((e.clientX - rect.left) / rect.width) * 100;
     const dropY = ((e.clientY - rect.top) / rect.height) * 100;
 
-    const next = [
-      ...boxesRef.current,
+    const widgetName = e.dataTransfer.getData(WIDGET_DRAG_TYPE);
+    if (widgetName) {
+      insertWidget(
+        widgetName,
+        dropX - WIDGET_BOX_SIZE.w / 2,
+        dropY - WIDGET_BOX_SIZE.h / 2
+      );
+      return;
+    }
+
+    const sectionId = e.dataTransfer.getData("text/plain");
+    if (!sectionId) {
+      return;
+    }
+    addSectionWithWidgets(
       createBox(
         sectionId,
         Math.max(0, Math.min(60, dropX - 20)),
         Math.max(0, Math.min(64, dropY - 18)),
         40,
         36
-      ),
-    ];
-    applyNextLayout(next);
+      )
+    );
   }
 
   const noSections = sections.length === 0;
@@ -750,12 +813,10 @@ export function LayoutCanvas({
       {/* ── Sections sidebar ─────────────────────────────────────────────── */}
       {showSectionsSidebar && (
         <aside className="flex w-64 shrink-0 flex-col border-r bg-background">
-          <div className="border-b px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-semibold text-[11px] text-muted-foreground uppercase tracking-widest">
-                Sections
-              </p>
-            </div>
+          <div className="flex h-9 shrink-0 items-center border-b px-3">
+            <p className="font-semibold text-[10px] text-muted-foreground uppercase leading-none">
+              Sections
+            </p>
           </div>
 
           <div className="no-scrollbar flex flex-col gap-1.5 overflow-y-auto p-3">
@@ -801,7 +862,7 @@ export function LayoutCanvas({
       {/* ── Canvas (16:9 preview, 1-to-1 with presentation) ─────────── */}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Toolbar */}
-        <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.75 text-[10px] text-muted-foreground">
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[10px] text-muted-foreground">
           <span className="font-medium">Grid</span>
           <div className="flex items-center gap-1">
             <button
@@ -934,91 +995,16 @@ export function LayoutCanvas({
               />
             </>
           )}
-          <span className="ml-auto opacity-50">
-            {boxes.length} node{boxes.length !== 1 ? "s" : ""}
-          </span>
         </div>
 
         {/* Letterbox: maintains 16:9 ratio matching the presentation viewport */}
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4">
           <div className="relative aspect-video max-h-full w-full shadow-xl ring-1 ring-border/50">
-            <div className="absolute -top-10 right-0 z-30 flex flex-col items-end gap-1.5">
-              <div className="flex items-center gap-2">
-                {notesPath && (
-                  <a
-                    className="flex h-6 items-center gap-1.5 rounded-sm border border-border/70 bg-background px-2 text-[10px] text-muted-foreground shadow-sm transition-colors hover:bg-muted/70 hover:text-foreground"
-                    href={notesPath}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <ArrowSquareOut size={12} />
-                    Open notes
-                  </a>
-                )}
-                <details className="relative">
-                  <summary className="flex h-6 cursor-pointer list-none items-center gap-1.5 rounded-sm border border-border/70 bg-background px-2 text-[10px] text-muted-foreground shadow-sm transition-colors hover:bg-muted/70 hover:text-foreground">
-                    <QrCode size={12} />
-                    Notes QR
-                  </summary>
-                  <div className="absolute top-7 right-0 w-72 rounded-md border bg-popover p-2.5 text-popover-foreground shadow-md">
-                    {qrImageUrl && notesPath && notesUrl ? (
-                      <>
-                        <p className="mb-2 font-medium text-[10px] text-muted-foreground">
-                          Presenter notes (owner only)
-                        </p>
-                        <div className="mb-2 flex justify-center rounded border bg-white p-2">
-                          <Image
-                            alt="QR code for presenter notes"
-                            height={176}
-                            src={qrImageUrl}
-                            unoptimized
-                            width={176}
-                          />
-                        </div>
-                        <code className="block break-all rounded bg-muted px-2 py-1 text-[10px]">
-                          {notesUrl}
-                        </code>
-                        <div className="mt-2 flex items-center gap-1.5">
-                          <a
-                            className="inline-flex h-7 items-center rounded bg-primary px-2 font-medium text-[10px] text-primary-foreground"
-                            href={notesPath}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                          >
-                            Open notes
-                          </a>
-                          <button
-                            className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[10px]"
-                            onClick={handleCopyNotesLink}
-                            type="button"
-                          >
-                            <Copy size={10} />
-                            {copiedNotesLink ? "Copied" : "Copy link"}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-[10px] text-muted-foreground">
-                        Save this deck first to generate a notes QR code.
-                      </p>
-                    )}
-                  </div>
-                </details>
-              </div>
-            </div>
-
-            {/* Top chrome mock (h-11 = 44px matches presentation top-11) */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-11 items-center justify-end border-border/30 border-b bg-background/90 px-3">
-              <span className="text-[9px] text-muted-foreground/40">
-                live view
-              </span>
-            </div>
-
             {/* Canvas surface — coords 0-100% match the presentation content area exactly */}
             {/* biome-ignore lint/a11y/noStaticElementInteractions: drop surface requires drag events. */}
             {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: drop surface requires drag events. */}
             <div
-              className={`@container absolute inset-x-0 top-11 bottom-11 bg-white dark:bg-neutral-900 ${
+              className={`@container absolute inset-0 bg-white dark:bg-neutral-900 ${
                 dragOverCanvas ? "ring-2 ring-primary ring-inset" : ""
               }`}
               onDragLeave={handleCanvasDragLeave}
@@ -1030,6 +1016,7 @@ export function LayoutCanvas({
                 }
               }}
               ref={canvasRef}
+              style={getDeckTypographyStyle(typography)}
             >
               {/* grid */}
               {gridViewMode !== "off" && (
@@ -1139,35 +1126,32 @@ export function LayoutCanvas({
                 const serializedBody = section
                   ? serializedSectionBodies[section.id]
                   : undefined;
-                const attachedComponentName = box.componentName?.trim();
-                const AttachedSectionComponent =
-                  attachedComponentName &&
-                  !(isSeparator || isComponent || isOrphaned)
-                    ? getMdxComponentByName(
-                        attachedComponentName,
-                        uploadedWidgets
-                      )
-                    : null;
+                // Typeset styles every variant, so fonts, size and rhythm
+                // match the presented slide while the MDX is still compiling.
                 let bodyContentNode: ReactNode = (
-                  <p className="wrap-break-word text-[clamp(0.85rem,1.5cqw,1.2rem)] text-muted-foreground leading-snug">
-                    {bodyContent.paragraphs[0]}
-                  </p>
+                  <div className={SLIDE_MARKDOWN_BODY_CLASSES}>
+                    <p className="wrap-break-word">
+                      {bodyContent.paragraphs[0]}
+                    </p>
+                  </div>
                 );
                 if (serializedBody) {
                   bodyContentNode = (
-                    <div className="text-[clamp(0.85rem,1.5cqw,1.2rem)] text-muted-foreground leading-snug [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_em]:text-muted-foreground [&_li]:mb-0.5 [&_ol]:text-muted-foreground [&_p]:text-muted-foreground [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:text-muted-foreground">
+                    <div className={SLIDE_MARKDOWN_BODY_CLASSES}>
                       <MDXRemote {...serializedBody} components={components} />
                     </div>
                   );
                 } else if (bodyContent.listItems.length > 0) {
                   bodyContentNode = (
-                    <ul className="list-disc space-y-1 pl-5 text-[clamp(0.85rem,1.5cqw,1.2rem)] text-muted-foreground leading-snug">
-                      {bodyContent.listItems.map((item) => (
-                        <li className="wrap-break-word" key={item}>
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className={SLIDE_MARKDOWN_BODY_CLASSES}>
+                      <ul>
+                        {bodyContent.listItems.map((item) => (
+                          <li className="wrap-break-word" key={item}>
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   );
                 }
                 return (
@@ -1203,8 +1187,7 @@ export function LayoutCanvas({
                       isOrphaned ||
                       isSeparator ||
                       isComponent ||
-                      isDecorative ||
-                      attachedComponentName
+                      isDecorative
                     ) && (
                       <button
                         aria-label="Cycle text style"
@@ -1240,9 +1223,11 @@ export function LayoutCanvas({
                         </div>
                       )}
                       {isComponent && (
-                        <div className="h-full w-full overflow-auto text-foreground">
+                        <div className="h-full w-full text-foreground">
                           {Component ? (
-                            <Component />
+                            <FitToBox>
+                              <Component />
+                            </FitToBox>
                           ) : (
                             <p className="mb-1 rounded-sm bg-amber-100 px-1.5 py-1 text-[10px] text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
                               Unknown component:{" "}
@@ -1364,35 +1349,13 @@ export function LayoutCanvas({
                         isSeparator ||
                         isComponent ||
                         isDecorative
-                      ) &&
-                        attachedComponentName && (
-                          <div className="h-full w-full overflow-auto text-foreground">
-                            <p className="mb-2 text-[10px] text-muted-foreground uppercase tracking-wide">
-                              {sectionHeading}
-                              {" · "}
-                              {attachedComponentName}
-                            </p>
-                            {AttachedSectionComponent ? (
-                              <AttachedSectionComponent />
-                            ) : (
-                              <p className="rounded-sm bg-amber-100 px-1.5 py-1 text-[10px] text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
-                                Unknown component:{" "}
-                                <code>{attachedComponentName}</code>
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      {!(
-                        isOrphaned ||
-                        isSeparator ||
-                        isComponent ||
-                        isDecorative ||
-                        attachedComponentName
                       ) && (
                         <div className="h-full w-full overflow-auto text-foreground">
                           {textStyle === "body" ? (
-                            <div className="space-y-2">
-                              <p className="wrap-break-word font-semibold text-[clamp(1rem,2cqw,1.5rem)] leading-tight">
+                            <div className="flex flex-col gap-(--slide-flow)">
+                              <p
+                                className={`wrap-break-word ${SLIDE_SECTION_HEADING_CLASSES}`}
+                              >
                                 {sectionHeading}
                               </p>
                               {bodyContentNode}
@@ -1437,13 +1400,6 @@ export function LayoutCanvas({
                   </div>
                 );
               })}
-            </div>
-
-            {/* Bottom chrome mock (h-11 = 44px matches presentation bottom-11) */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-11 items-center justify-center gap-1.5 border-border/30 border-t bg-background/90">
-              <div className="h-1.5 w-1.5 rounded-full bg-foreground/25" />
-              <div className="h-1.5 w-1.5 rounded-full bg-foreground/60" />
-              <div className="h-1.5 w-1.5 rounded-full bg-foreground/25" />
             </div>
           </div>
         </div>

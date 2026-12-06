@@ -1,6 +1,9 @@
 import type { MDXRemoteProps } from "next-mdx-remote";
 import { type ComponentType, createElement } from "react";
-import { mdxBaseComponents } from "@/components/mdx/mdx-components";
+import {
+  mdxBaseComponents,
+  mdxTypesetComponents,
+} from "@/components/mdx/mdx-components";
 import { RuntimeWidget } from "@/components/mdx/runtime-widget";
 import { mdxWidgetComponents } from "@/components/mdx/widgets/generated-registry";
 
@@ -134,12 +137,23 @@ export function getMdxComponentByName(
   return entry?.component ?? null;
 }
 
+export interface ResolveMdxComponentsOptions {
+  /**
+   * The markdown renders inside a `.typeset` container, so plain HTML elements
+   * (p, ul, code…) are left for typeset to style instead of getting classes.
+   */
+  typeset?: boolean;
+}
+
 export function resolveMdxComponents(
   mdx: string,
-  deckWidgets: UploadedDeckWidget[] = []
+  deckWidgets: UploadedDeckWidget[] = [],
+  { typeset = false }: ResolveMdxComponentsOptions = {}
 ): MdxComponentMap {
   const registry = buildRegistry(deckWidgets);
-  const resolved: Record<string, unknown> = { ...mdxBaseComponents };
+  const resolved: Record<string, unknown> = typeset
+    ? { ...mdxTypesetComponents }
+    : { ...mdxBaseComponents };
   const detectedKnown = detectMdxComponentNames(mdx, deckWidgets);
   for (const name of detectedKnown) {
     resolved[name] = registry[name].component;

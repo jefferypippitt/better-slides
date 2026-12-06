@@ -7,13 +7,39 @@ import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { CanvasBox } from "@/components/editor/layout-canvas";
-import { WriteEditorPane } from "@/components/editor/write/write-editor-pane";
+import type {
+  TypesetPanelControls,
+  TypographyScope,
+} from "@/components/editor/sidebar/typeset-panel";
+import type { WidgetsPanelControls } from "@/components/editor/sidebar/widgets-panel";
+import {
+  type EditorSubView,
+  WriteEditorPane,
+} from "@/components/editor/write/write-editor-pane";
 import { WriteLayoutPane } from "@/components/editor/write/write-layout-pane";
 import { WriteSpeakerNotesDialog } from "@/components/editor/write/write-speaker-notes-dialog";
 import { WriteTopBar } from "@/components/editor/write/write-top-bar";
+import { builtinMdxComponentNames } from "@/components/mdx/mdx-components";
+import {
+  DEFAULT_DECK_TYPOGRAPHY,
+  type DeckTypography,
+  isDefaultDeckTypography,
+  normalizeTypographyOverride,
+  resolveSlideTypography,
+  TYPESET_SETTINGS,
+  type TypographyOverride,
+  withoutTypographySettings,
+} from "@/lib/deck-typeset";
 import type { Deck, SlideLayout } from "@/lib/decks";
 import { DEFAULT_DECK_MDX, DEFAULT_DECK_TITLE } from "@/lib/default-deck";
 import { parseMarkdownSections } from "@/lib/sections";
+import {
+  appendUnplacedSectionSlides,
+  findUnplacedSectionIds,
+  generateSlidesFromSections,
+  placeWidgetOnSlides,
+} from "@/lib/slide-generation";
+import { findMissingWidgetNames, WIDGET_BOX_SIZE } from "@/lib/widget-boxes";
 import {
   createDeckAction,
   deleteDeckAction,
@@ -36,11 +62,11 @@ interface MdxEditorLikeProps {
 }
 
 const MARKDOWN_EXTS = new Set([".md", ".mdx"]);
-const FRONT_MATTER_RE = /^---[\s\S]*?---\n?/;
 const TRAILING_WHITESPACE_RE = /\s$/;
 const TITLE_MAX_LENGTH = 80;
 const NOTES_MAX_LENGTH = 1500;
 const MDX_MAX_BYTES = 500_000;
+const TYPOGRAPHY_SAVE_DELAY_MS = 400;
 
 type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & {
   isFinal?: boolean;
@@ -88,17 +114,6 @@ function getFileExt(name: string): string {
   return dot === -1 ? "" : name.slice(dot).toLowerCase();
 }
 
-function extractFrontmatter(mdxContent: string): string {
-  return mdxContent.match(FRONT_MATTER_RE)?.[0] ?? "";
-}
-
-function reconstructMdx(
-  frontmatter: string,
-  sectionContents: string[]
-): string {
-  return frontmatter + sectionContents.join("\n\n");
-}
-
 function newSlide(): SlideLayout {
   return { id: nanoid(), canvasLayout: [], speakerNotes: "" };
 }
@@ -107,26 +122,39 @@ export default function WritePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [viewMode, setViewMode] = useState<"editor" | "layout">("editor");
-  const [editorSubView, setEditorSubView] = useState<"text" | "outline">(
-    "text"
-  );
+  const [editorSubView, setEditorSubView] = useState<EditorSubView>("text");
   const [decks, setDecks] = useState<Deck[]>([]);
   const [activeDeckId, setActiveDeckId] = useState<string | null>(null);
   const [mdx, setMdx] = useState(DEFAULT_DECK_MDX);
   const [title, setTitle] = useState(DEFAULT_DECK_TITLE);
   const [slides, setSlides] = useState<SlideLayout[]>([]);
   const [deckWidgets, setDeckWidgets] = useState<Deck["widgets"]>([]);
+  const [typographyPreview, setTypographyPreview] =
+    useState<Partial<DeckTypography> | null>(null);
+  const typographySaveTimersRef = useRef(
+    new Map<string, ReturnType<typeof setTimeout>>()
+  );
+  const [typography, setTypography] = useState<DeckTypography>(
+    DEFAULT_DECK_TYPOGRAPHY
+  );
+  const [typographyScope, setTypographyScope] =
+    useState<TypographyScope>("deck");
+  const slideSaveTimersRef = useRef(
+    new Map<string, ReturnType<typeof setTimeout>>()
+  );
+  // The slides a delayed slide-typography save sends: the latest ones, so a
+  // save that fires after further edits (or an explicit save) is never stale.
+  const latestSlidesRef = useRef<{
+    deckId: string | null;
+    slides: SlideLayout[];
+  }>({ deckId: null, slides: [] });
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [widgetUploading, setWidgetUploading] = useState(false);
-  const [widgetAttachTargetSectionId, setWidgetAttachTargetSectionId] =
-    useState<string | null>(null);
   const [notesDialogOpen, setNotesDialogOpen] = useState(false);
-  const [notesSlideIndex, setNotesSlideIndex] = useState<number | null>(null);
-  const [copiedNotes, setCopiedNotes] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [dictatingNotes, setDictatingNotes] = useState(false);
   const [notesSpeechError, setNotesSpeechError] = useState<string | null>(null);
@@ -147,6 +175,9 @@ export default function WritePage() {
     setTitle(deckTitle);
     setSlides(deck.slides);
     setDeckWidgets(deck.widgets);
+    setTypography(deck.typography);
+    setTypographyPreview(null);
+    setTypographyScope("deck");
     setActiveSlideIndex(0);
   }, []);
 
@@ -223,6 +254,7 @@ export default function WritePage() {
           setTitle(DEFAULT_DECK_TITLE);
           setSlides([]);
           setDeckWidgets([]);
+          setTypography(DEFAULT_DECK_TYPOGRAPHY);
           setActiveSlideIndex(0);
         }
       }
@@ -243,6 +275,7 @@ export default function WritePage() {
     setTitle(DEFAULT_DECK_TITLE);
     setSlides([]);
     setDeckWidgets([]);
+    setTypography(DEFAULT_DECK_TYPOGRAPHY);
     setActiveSlideIndex(0);
   }
 
@@ -257,6 +290,7 @@ export default function WritePage() {
             title,
             mdx: effectiveMdx,
             slides: effectiveSlides,
+            typography,
           });
           setDecks((prev) =>
             prev.map((d) => (d.id === updated.id ? updated : d))
@@ -269,6 +303,7 @@ export default function WritePage() {
             title,
             mdx: effectiveMdx,
             slides: effectiveSlides,
+            typography,
           });
           setDecks((prev) => [...prev, deck]);
           setActiveDeckId(deck.id);
@@ -282,8 +317,133 @@ export default function WritePage() {
         setSaving(false);
       }
     },
-    [activeDeckId, slides, title, mdx]
+    [activeDeckId, slides, title, mdx, typography]
   );
+
+  // Typography saves on its own, like a rename, so the panel needs no save
+  // step. Saves are debounced per deck so shuffling quickly sends one request;
+  // a deck that has never been saved keeps it in state until its first save.
+  function handleTypographyChange(next: DeckTypography) {
+    setTypography(next);
+    setTypographyPreview(null);
+    if (!activeDeckId) {
+      return;
+    }
+    const deckId = activeDeckId;
+    setDecks((prev) =>
+      prev.map((d) => (d.id === deckId ? { ...d, typography: next } : d))
+    );
+    const timers = typographySaveTimersRef.current;
+    clearTimeout(timers.get(deckId));
+    timers.set(
+      deckId,
+      setTimeout(() => {
+        timers.delete(deckId);
+        updateDeckAction(deckId, { typography: next }).catch((err: unknown) => {
+          toast.error(
+            err instanceof Error ? err.message : "Failed to save typography."
+          );
+        });
+      }, TYPOGRAPHY_SAVE_DELAY_MS)
+    );
+  }
+
+  useEffect(() => {
+    latestSlidesRef.current = { deckId: activeDeckId, slides };
+  }, [activeDeckId, slides]);
+
+  // Speaker notes save on their own, debounced like typography, so the notes
+  // window and phone show them without pressing Save. Only a change to an
+  // existing slide's notes saves; loading or switching decks does not.
+  const savedNotesRef = useRef<{
+    deckId: string | null;
+    notesBySlideId: Map<string, string>;
+  } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scheduleSlidesSave is recreated every render; this only reacts to slide changes.
+  useEffect(() => {
+    const notesBySlideId = new Map(
+      slides.map((slide) => [slide.id, slide.speakerNotes ?? ""])
+    );
+    const previous = savedNotesRef.current;
+    savedNotesRef.current = { deckId: activeDeckId, notesBySlideId };
+    if (!previous || previous.deckId !== activeDeckId) {
+      return;
+    }
+    const notesChanged = slides.some((slide) => {
+      const before = previous.notesBySlideId.get(slide.id);
+      return before !== undefined && before !== (slide.speakerNotes ?? "");
+    });
+    if (notesChanged) {
+      scheduleSlidesSave(slides);
+    }
+  }, [activeDeckId, slides]);
+
+  // Slide typography and speaker notes save on their own, debounced like the
+  // deck's typography. It sends the deck's current slides, so unsaved layout
+  // edits go with it.
+  function scheduleSlidesSave(fallbackSlides: SlideLayout[]) {
+    if (!activeDeckId) {
+      return;
+    }
+    const deckId = activeDeckId;
+    const timers = slideSaveTimersRef.current;
+    clearTimeout(timers.get(deckId));
+    async function saveSlides() {
+      timers.delete(deckId);
+      const latest = latestSlidesRef.current;
+      const slidesToSave =
+        latest.deckId === deckId ? latest.slides : fallbackSlides;
+      try {
+        const updated = await updateDeckAction(deckId, {
+          slides: slidesToSave,
+        });
+        setDecks((prev) =>
+          prev.map((d) => (d.id === updated.id ? updated : d))
+        );
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to save slides."
+        );
+      }
+    }
+    timers.set(
+      deckId,
+      setTimeout(() => {
+        saveSlides().catch(() => undefined);
+      }, TYPOGRAPHY_SAVE_DELAY_MS)
+    );
+  }
+
+  function updateSlideTypography(
+    index: number,
+    change: (
+      current: TypographyOverride | undefined
+    ) => TypographyOverride | undefined
+  ) {
+    const slide = slides[index];
+    if (!slide) {
+      return;
+    }
+    const nextSlides = slides.map((s, i) =>
+      i === index ? { ...s, typography: change(s.typography) } : s
+    );
+    setSlides(nextSlides);
+    setTypographyPreview(null);
+    scheduleSlidesSave(nextSlides);
+  }
+
+  /** Default typography on every slide: resets the deck and drops every slide's own. */
+  function handleResetAllTypography() {
+    handleTypographyChange(DEFAULT_DECK_TYPOGRAPHY);
+    if (!slides.some((slide) => slide.typography)) {
+      return;
+    }
+    const nextSlides = slides.map((slide) =>
+      slide.typography ? { ...slide, typography: undefined } : slide
+    );
+    setSlides(nextSlides);
+    scheduleSlidesSave(nextSlides);
+  }
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -296,53 +456,21 @@ export default function WritePage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleSave]);
 
-  function handleSectionReorder(newContents: string[]) {
-    const fm = extractFrontmatter(mdx);
-    setMdx(reconstructMdx(fm, newContents));
-  }
-
-  function handleAttachWidgetToSection(
-    sectionId: string,
-    componentName: string | null
-  ) {
-    setSlides((prev) => {
-      const nextSlides = prev.length > 0 ? [...prev] : [newSlide()];
-      const targetIndex =
-        prev.length > 0 ? Math.min(activeSlideIndex, nextSlides.length - 1) : 0;
-      const targetSlide = nextSlides[targetIndex] ?? newSlide();
-      const nextLayout = [...targetSlide.canvasLayout];
-      const targetBoxIndex = nextLayout.findIndex(
-        (box) =>
-          box.kind !== "component" &&
-          box.kind !== "separator" &&
-          box.sectionId === sectionId
-      );
-      if (targetBoxIndex >= 0) {
-        const targetBox = nextLayout[targetBoxIndex];
-        nextLayout[targetBoxIndex] = {
-          ...targetBox,
-          componentName: componentName ?? undefined,
-        };
-      } else {
-        nextLayout.push({
-          h: 36,
-          id: `box-${nanoid()}`,
-          kind: "section",
-          sectionId,
-          w: 40,
-          x: 8 + ((nextLayout.length * 4) % 40),
-          y: 10 + ((nextLayout.length * 4) % 40),
-          componentName: componentName ?? undefined,
-          textStyle: "body",
-        });
-      }
-      nextSlides[targetIndex] = { ...targetSlide, canvasLayout: nextLayout };
-      return nextSlides;
-    });
+  /** Adds a slide for each markdown section that no slide shows yet. */
+  function handleAddUnplacedSections() {
+    const next = appendUnplacedSectionSlides(
+      slides,
+      mdxSections,
+      availableWidgetNames
+    );
+    if (next.length === slides.length) {
+      return;
+    }
+    setSlides(next);
+    setActiveSlideIndex(slides.length);
   }
 
   function handleUploadWidgetToLibrary() {
-    setWidgetAttachTargetSectionId(null);
     widgetFileInputRef.current?.click();
   }
 
@@ -408,13 +536,16 @@ export default function WritePage() {
     e.target.value = "";
     setWidgetUploading(true);
 
-    const targetSectionId = widgetAttachTargetSectionId;
-
     const doUpload = async () => {
       // Auto-save the deck first if it hasn't been persisted yet
       let deckId = activeDeckId;
       if (!deckId) {
-        const deck = await createDeckAction({ title, mdx, slides });
+        const deck = await createDeckAction({
+          title,
+          mdx,
+          slides,
+          typography,
+        });
         setDecks((prev) => [...prev, deck]);
         setActiveDeckId(deck.id);
         setDeckWidgets(deck.widgets);
@@ -432,9 +563,10 @@ export default function WritePage() {
         next.push(widget);
         return next;
       });
-      if (targetSectionId) {
-        handleAttachWidgetToSection(targetSectionId, widget.componentName);
-      }
+      // A widget the markdown already uses gets its own box on those slides.
+      setSlides((prev) =>
+        placeWidgetOnSlides(prev, mdxSections, widget.componentName)
+      );
       return widget.componentName;
     };
 
@@ -455,7 +587,6 @@ export default function WritePage() {
       // handled by toast
     } finally {
       setWidgetUploading(false);
-      setWidgetAttachTargetSectionId(null);
     }
   }
 
@@ -474,6 +605,24 @@ export default function WritePage() {
     const next = slides.filter((_, i) => i !== index);
     setSlides(next);
     setActiveSlideIndex(Math.min(activeSlideIndex, next.length - 1));
+    // Don't let Fonts quietly move on to editing a different slide.
+    setTypographyScope("deck");
+    setTypographyPreview(null);
+  }
+
+  // Clicking a slide makes Fonts edit just that slide; clicking it again
+  // goes back to editing the whole deck.
+  function handleSelectSlide(index: number) {
+    const isSameSlide =
+      index === activeSlideIndex && typographyScope === "slide";
+    setActiveSlideIndex(index);
+    setTypographyScope(isSameSlide ? "deck" : "slide");
+    setTypographyPreview(null);
+  }
+
+  function handleEditDeckTypography() {
+    setTypographyScope("deck");
+    setTypographyPreview(null);
   }
 
   function handleAddElement(element: Omit<CanvasBox, "id">) {
@@ -540,29 +689,6 @@ export default function WritePage() {
     []
   );
 
-  function openNotesDialog(index: number) {
-    stopNotesDictation();
-    setNotesSpeechError(null);
-    setActiveSlideIndex(index);
-    setNotesSlideIndex(index);
-    setCopiedNotes(false);
-    setNotesDialogOpen(true);
-  }
-
-  async function copyNotesFromDialog() {
-    if (notesSlideIndex === null) {
-      return;
-    }
-    const notes = slides[notesSlideIndex]?.speakerNotes ?? "";
-    try {
-      await navigator.clipboard.writeText(notes);
-      setCopiedNotes(true);
-      setTimeout(() => setCopiedNotes(false), 1500);
-    } catch {
-      setCopiedNotes(false);
-    }
-  }
-
   const stopNotesDictation = useCallback(() => {
     notesRecognitionRef.current?.stop();
     notesRecognitionRef.current = null;
@@ -570,9 +696,6 @@ export default function WritePage() {
   }, []);
 
   const startNotesDictation = useCallback(() => {
-    if (notesSlideIndex === null) {
-      return;
-    }
     const SpeechRecognitionCtor = getSpeechRecognitionCtor();
     if (!SpeechRecognitionCtor) {
       setNotesSpeechError(
@@ -587,7 +710,9 @@ export default function WritePage() {
     recognition.interimResults = false;
     recognition.lang = navigator.language || "en-US";
 
-    const targetSlideIndex = notesSlideIndex;
+    // Dictation keeps writing to the slide it started on; switching slides
+    // stops it (see the effect below).
+    const targetSlideIndex = activeSlideIndex;
 
     recognition.onresult = (event) => {
       let transcriptChunk = "";
@@ -632,7 +757,7 @@ export default function WritePage() {
       setDictatingNotes(false);
       setNotesSpeechError("Unable to start speech recognition.");
     }
-  }, [appendSpeakerNotesForSlide, notesSlideIndex]);
+  }, [appendSpeakerNotesForSlide, activeSlideIndex]);
 
   const toggleNotesDictation = useCallback(() => {
     if (dictatingNotes) {
@@ -642,47 +767,145 @@ export default function WritePage() {
     startNotesDictation();
   }, [dictatingNotes, startNotesDictation, stopNotesDictation]);
 
+  // The notes dialog edits the selected slide. Opening or closing it, or
+  // selecting another slide, starts fresh: dictation off and no leftover
+  // error, so the mic never listens with nothing showing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the dialog opens or closes, or the selected slide changes.
   useEffect(() => {
-    if (notesDialogOpen) {
-      return;
-    }
     stopNotesDictation();
     setNotesSpeechError(null);
-  }, [notesDialogOpen, stopNotesDictation]);
+  }, [activeSlideIndex, notesDialogOpen, stopNotesDictation]);
 
   const activeSlide = slides[activeSlideIndex];
-  const dialogSlideIndex = notesSlideIndex ?? activeSlideIndex;
-  const dialogSlide = slides[dialogSlideIndex];
+
+  // Typography scope: in Layout the panel can edit the selected slide on top
+  // of the deck; elsewhere it always edits the deck.
+  const slideTypographyLabel =
+    viewMode === "layout" && activeSlide
+      ? `Slide ${activeSlideIndex + 1}`
+      : undefined;
+  const effectiveTypographyScope: TypographyScope = slideTypographyLabel
+    ? typographyScope
+    : "deck";
+  const slideTypographyOverride = activeSlide?.typography;
+  const deckTypographyPreview =
+    effectiveTypographyScope === "deck" ? typographyPreview : null;
+  const slideTypographyPreview =
+    effectiveTypographyScope === "slide" ? typographyPreview : null;
+  // The Preview tab shows sections, not slides, so it uses the deck's.
+  const previewTypography = useMemo(
+    () => ({ ...typography, ...deckTypographyPreview }),
+    [typography, deckTypographyPreview]
+  );
+  const canvasTypography = useMemo(
+    () => ({
+      ...typography,
+      ...deckTypographyPreview,
+      ...slideTypographyOverride,
+      ...slideTypographyPreview,
+    }),
+    [
+      typography,
+      deckTypographyPreview,
+      slideTypographyOverride,
+      slideTypographyPreview,
+    ]
+  );
+  const isSlideTypographyScope = effectiveTypographyScope === "slide";
+  const typesetControls: TypesetPanelControls = {
+    canResetAll:
+      !isDefaultDeckTypography(typography) ||
+      slides.some((slide) => slide.typography),
+    deckTypography: typography,
+    onClearSettings: (settings) =>
+      updateSlideTypography(activeSlideIndex, (current) =>
+        withoutTypographySettings(current, settings)
+      ),
+    onPreview: setTypographyPreview,
+    onResetAll: handleResetAllTypography,
+    onReset: () => {
+      if (isSlideTypographyScope) {
+        updateSlideTypography(activeSlideIndex, () => undefined);
+      } else {
+        handleTypographyChange(DEFAULT_DECK_TYPOGRAPHY);
+      }
+    },
+    onSettingsChange: (changes) => {
+      if (isSlideTypographyScope) {
+        updateSlideTypography(activeSlideIndex, (current) =>
+          normalizeTypographyOverride({ ...current, ...changes })
+        );
+      } else {
+        handleTypographyChange({ ...typography, ...changes });
+      }
+    },
+    overridden: new Set(
+      TYPESET_SETTINGS.filter(
+        (setting) => slideTypographyOverride?.[setting] !== undefined
+      )
+    ),
+    scope: effectiveTypographyScope,
+    slideLabel: slideTypographyLabel,
+    typography: isSlideTypographyScope
+      ? resolveSlideTypography(typography, slideTypographyOverride)
+      : typography,
+  };
+  // The sidebar's Notes row opens the notes dialog for the selected slide.
+  const notesRow = activeSlide
+    ? {
+        onToggle: () => setNotesDialogOpen((open) => !open),
+        open: notesDialogOpen,
+      }
+    : undefined;
   const mdxSections = useMemo(() => parseMarkdownSections(mdx), [mdx]);
-  const outlineSectionWidgetMap = useMemo(() => {
-    const map: Record<string, string | undefined> = {};
-    for (const box of activeSlide?.canvasLayout ?? []) {
-      if (
-        box.kind === "component" ||
-        box.kind === "separator" ||
-        box.kind === "image" ||
-        box.kind === "shape" ||
-        box.kind === "text" ||
-        box.kind === "page-number" ||
-        box.kind === "timer" ||
-        box.kind === "qr-code"
-      ) {
-        continue;
-      }
-      if (!(box.sectionId && box.componentName)) {
-        continue;
-      }
-      map[box.sectionId] = box.componentName;
-    }
-    return map;
-  }, [activeSlide]);
+  const unplacedSectionCount = useMemo(
+    () => findUnplacedSectionIds(slides, mdxSections).length,
+    [slides, mdxSections]
+  );
   const availableWidgetNames = useMemo(
     () => [...new Set(deckWidgets.map((widget) => widget.componentName))],
     [deckWidgets]
   );
+  // The sidebar's Widgets row: add an uploaded widget to the selected slide
+  // as a box of its own, or upload another one.
+  const missingWidgetNames = useMemo(
+    () =>
+      findMissingWidgetNames(mdx, [
+        ...availableWidgetNames,
+        ...builtinMdxComponentNames,
+      ]),
+    [availableWidgetNames, mdx]
+  );
+  const widgetsControls: WidgetsPanelControls = {
+    onAdd: (componentName) =>
+      handleAddElement({
+        kind: "component",
+        componentName,
+        x: 30,
+        y: 25,
+        ...WIDGET_BOX_SIZE,
+      }),
+    missingNames: missingWidgetNames,
+    onUpload: handleUploadWidgetToLibrary,
+    widgetNames: availableWidgetNames,
+  };
 
+  // A deck with no slides yet opens Layout with one slide per markdown section,
+  // so there is something to arrange straight away. Decks that already have
+  // slides keep them as they are; new sections can be added from the Slides
+  // column instead, so slides the user deleted do not come back on their own.
   async function handleSwitchToLayout() {
-    await handleSave();
+    if (slides.length === 0 && mdxSections.length > 0) {
+      const generated = generateSlidesFromSections(
+        mdxSections,
+        availableWidgetNames
+      );
+      setSlides(generated);
+      setActiveSlideIndex(0);
+      await handleSave({ slides: generated });
+    } else {
+      await handleSave();
+    }
     setViewMode("layout");
   }
   return (
@@ -715,25 +938,24 @@ export default function WritePage() {
         <WriteEditorPane
           activeDeckId={activeDeckId}
           decks={decks}
+          deckWidgets={deckWidgets}
           editorSubView={editorSubView}
           MdxEditorComponent={MdxEditor as ComponentType<MdxEditorLikeProps>}
           mdx={mdx}
           mdxSections={mdxSections}
-          onAttachWidget={handleAttachWidgetToSection}
           onClear={handleClear}
           onDeleteAllDecks={handleDeleteAllDecks}
           onDeleteDeck={handleDeleteDeck}
           onMdxChange={setMdx}
           onRenameDeck={handleRenameDeck}
-          onReorderSections={handleSectionReorder}
           onSelectDeck={handleSelectDeck}
           onSetEditorSubView={setEditorSubView}
           onUploadMarkdown={() => fileInputRef.current?.click()}
           onUploadWidgetToLibrary={handleUploadWidgetToLibrary}
-          sectionWidgetMap={outlineSectionWidgetMap}
+          previewTypography={previewTypography}
+          typesetControls={typesetControls}
           uploadError={uploadError}
           uploading={uploading}
-          widgetNames={availableWidgetNames}
           widgetUploading={widgetUploading}
         />
       ) : (
@@ -741,20 +963,27 @@ export default function WritePage() {
           activeDeckId={activeDeckId}
           activeSlide={activeSlide}
           activeSlideIndex={activeSlideIndex}
+          canvasTypography={canvasTypography}
           decks={decks}
           deckWidgets={deckWidgets}
           mdx={mdx}
+          notes={notesRow}
           onAddElement={handleAddElement}
           onAddSlide={handleAddSlide}
+          onAddUnplacedSections={handleAddUnplacedSections}
           onDeleteAllDecks={handleDeleteAllDecks}
           onDeleteDeck={handleDeleteDeck}
           onDeleteSlide={handleDeleteSlide}
+          onEditDeckTypography={handleEditDeckTypography}
           onLayoutChange={handleSlideLayoutChange}
-          onOpenNotesDialog={openNotesDialog}
           onRenameDeck={handleRenameDeck}
           onSelectDeck={handleSelectDeck}
-          onSelectSlide={setActiveSlideIndex}
+          onSelectSlide={handleSelectSlide}
           slides={slides}
+          typesetControls={typesetControls}
+          typographyScope={effectiveTypographyScope}
+          unplacedSectionCount={unplacedSectionCount}
+          widgets={widgetsControls}
         />
       )}
 
@@ -775,23 +1004,21 @@ export default function WritePage() {
       />
 
       <WriteSpeakerNotesDialog
-        copiedNotes={copiedNotes}
         dictatingNotes={dictatingNotes}
-        notesDialogOpen={notesDialogOpen}
+        notesDialogOpen={notesDialogOpen && Boolean(activeSlide)}
         notesMaxLength={NOTES_MAX_LENGTH}
         notesSpeechError={notesSpeechError}
         onClearNotes={() =>
-          handleSpeakerNotesChangeForSlide(dialogSlideIndex, "")
+          handleSpeakerNotesChangeForSlide(activeSlideIndex, "")
         }
         onClose={() => setNotesDialogOpen(false)}
-        onCopyNotes={copyNotesFromDialog}
         onNotesChange={(value) =>
-          handleSpeakerNotesChangeForSlide(dialogSlideIndex, value)
+          handleSpeakerNotesChangeForSlide(activeSlideIndex, value)
         }
         onNotesDialogOpenChange={setNotesDialogOpen}
         onToggleDictation={toggleNotesDictation}
-        slide={dialogSlide}
-        slideIndexLabel={dialogSlideIndex}
+        slide={activeSlide}
+        slideIndexLabel={activeSlideIndex}
         speechSupported={speechSupported}
       />
     </div>

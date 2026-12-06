@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  PendingSlideTarget,
+  PresenterSyncClient,
+  type RemoteSlideState,
+} from "@/lib/presenter-sync-client";
 
 interface UseNotesSyncOptions {
   notes: (string | null)[];
@@ -17,18 +22,11 @@ interface NotesSyncData {
   handleDisconnect: () => void;
   handleReconnect: () => void;
   label: string;
-  navigate: (newIndex: number) => Promise<void>;
+  navigate: (newIndex: number) => void;
   slideIndex: number;
   statusLabel: string;
   total: number;
   viewers: number;
-}
-
-interface SyncPayload {
-  ended?: boolean;
-  slide: number;
-  total: number;
-  viewers?: number;
 }
 
 function generateId(): string {
@@ -69,6 +67,25 @@ export function useNotesSync({
   const [ended, setEnded] = useState(false);
   const [viewers, setViewers] = useState(0);
   const clientId = useRef<string | null>(null);
+  // Poll mode (phone): moves go through the server in order, ignoring this
+  // view's own echoes. Broadcast mode (same browser): right after a move,
+  // ignore older slides still on their way from the deck.
+  const syncClientRef = useRef<PresenterSyncClient | null>(null);
+  const pendingTargetRef = useRef(new PendingSlideTarget());
+
+  useEffect(() => {
+    if (syncMode !== "poll") {
+      return;
+    }
+    syncClientRef.current = new PresenterSyncClient({
+      endpoint: syncEndpoint,
+      onRemote: (state) => setSlideIndex(Math.max(0, state.slide - 1)),
+      role: "remote",
+    });
+    return () => {
+      syncClientRef.current = null;
+    };
+  }, [syncEndpoint, syncMode]);
 
   useEffect(() => {
     clientId.current = getOrCreateClientId();
@@ -112,7 +129,7 @@ export function useNotesSync({
     es.onerror = () => setConnected(false);
     es.onmessage = (event: MessageEvent<string>) => {
       try {
-        const data = JSON.parse(event.data) as SyncPayload;
+        const data = JSON.parse(event.data) as RemoteSlideState;
         if (data.ended) {
           setEnded(true);
           setActive(false);
@@ -122,7 +139,7 @@ export function useNotesSync({
         }
         setTotal(data.total);
         setConnected(true);
-        setSlideIndex(data.slide - 1);
+        syncClientRef.current?.receive(data);
         if (typeof data.viewers === "number") {
           setViewers(data.viewers);
         }
@@ -174,7 +191,10 @@ export function useNotesSync({
       if (typeof message.total === "number") {
         setTotal(message.total);
       }
-      if (typeof message.slide === "number") {
+      if (
+        typeof message.slide === "number" &&
+        !pendingTargetRef.current.shouldIgnore(message.slide)
+      ) {
         setSlideIndex(Math.max(0, message.slide - 1));
       }
       setConnected(true);
@@ -195,7 +215,7 @@ export function useNotesSync({
   }, [active, getChannelName, syncMode]);
 
   const navigate = useCallback(
-    async (newIndex: number) => {
+    (newIndex: number) => {
       const clamped = Math.max(0, Math.min(newIndex, total - 1));
       setSlideIndex(clamped);
 
@@ -204,6 +224,7 @@ export function useNotesSync({
       }
 
       if (syncMode === "broadcast") {
+        pendingTargetRef.current.set(clamped + 1);
         const channelName = getChannelName();
         if (channelName) {
           const channel = new BroadcastChannel(channelName);
@@ -216,17 +237,9 @@ export function useNotesSync({
         }
         return;
       }
-      try {
-        await fetch(syncEndpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slide: clamped + 1, total }),
-        });
-      } catch {
-        // ignore network errors for a smoother notes experience
-      }
+      syncClientRef.current?.publish(clamped + 1, total);
     },
-    [active, getChannelName, syncEndpoint, syncMode, total]
+    [active, getChannelName, syncMode, total]
   );
 
   const handleDisconnect = () => {

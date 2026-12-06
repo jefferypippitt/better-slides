@@ -9,6 +9,10 @@ import {
   STATIC_TEXT_MAX_LENGTH,
 } from "@/lib/deck-limits";
 import {
+  type DeckTypography,
+  normalizeDeckTypography,
+} from "@/lib/deck-typeset";
+import {
   type Deck,
   type DeckWidget,
   deleteDeck,
@@ -96,6 +100,7 @@ export async function createDeckAction(data?: {
   title?: string;
   mdx?: string;
   slides?: SlideLayout[];
+  typography?: DeckTypography;
 }): Promise<Deck> {
   const session = await requireSession();
   validateDeckInput({
@@ -108,12 +113,19 @@ export async function createDeckAction(data?: {
     title: data?.title ?? DEFAULT_DECK_TITLE,
     mdx: data?.mdx ?? DEFAULT_DECK_MDX,
     slides: data?.slides ?? [],
+    // Client input: anything unknown falls back to the default font per role.
+    typography: normalizeDeckTypography(data?.typography),
   });
 }
 
 export async function updateDeckAction(
   deckId: string,
-  updates: { title?: string; mdx?: string; slides?: SlideLayout[] }
+  updates: {
+    title?: string;
+    mdx?: string;
+    slides?: SlideLayout[];
+    typography?: DeckTypography;
+  }
 ): Promise<Deck> {
   const session = await requireSession();
   const existing = await getDeck(deckId);
@@ -125,7 +137,15 @@ export async function updateDeckAction(
     mdx: updates.mdx,
     slides: updates.slides,
   });
-  const updated = await updateDeck(deckId, session.user.id, updates);
+  const updated = await updateDeck(deckId, session.user.id, {
+    title: updates.title,
+    mdx: updates.mdx,
+    slides: updates.slides,
+    typography:
+      updates.typography === undefined
+        ? undefined
+        : normalizeDeckTypography(updates.typography),
+  });
   if (!updated) {
     throw new Error("Update failed");
   }

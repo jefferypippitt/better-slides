@@ -10,6 +10,11 @@ import {
   NAVIGATION_KEYBINDS_STORAGE_KEY,
   normalizeNavigationKey,
 } from "@/lib/navigation-keybinds";
+import {
+  END_PRESENTATION_EVENT,
+  PresenterSyncClient,
+  type RemoteSlideState,
+} from "@/lib/presenter-sync-client";
 import { navigateSlideWithTransition } from "@/lib/slide-transition";
 
 interface SlideDeckProps {
@@ -23,8 +28,16 @@ interface SlideDeckProps {
   syncEndpoint?: string;
 }
 
+/** Where a navigation came from: only the view that made a move sends it. */
+interface NavigateOptions {
+  /** Moved because another view did; do not send it back to the server. */
+  fromRemote?: boolean;
+}
+
 const SLIDE_INDEX_RE = /\/(\d+)$/;
 const INTERACTIVE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+/** How often the notes window is told the slide, so it keeps showing "Live". */
+const HEARTBEAT_MS = 2000;
 
 export function SlideDeck({
   children,
@@ -34,41 +47,42 @@ export function SlideDeck({
 }: SlideDeckProps) {
   const router = useTransitionRouter();
   const pathname = usePathname();
+  /**
+   * The slide the deck is on or moving to. This, not the URL, is what other
+   * views are told: mid-transition the URL still shows the previous slide.
+   */
   const projectedPageRef = useRef(1);
   const isNavigatingRef = useRef(false);
-  const pendingTargetPageRef = useRef<number | null>(null);
+  const pendingTargetRef = useRef<{
+    options: NavigateOptions;
+    page: number;
+  } | null>(null);
+  const syncClientRef = useRef<PresenterSyncClient | null>(null);
+  const announcedRef = useRef(false);
+  /** Slides this deck navigated to whose URL may still be on its way. */
+  const pushedPagesRef = useRef(new Set<number>());
   const [navigationKeybinds, setNavigationKeybinds] = useState(
     DEFAULT_NAVIGATION_KEYBINDS
   );
+  const total = slides.length;
 
-  const extractDeckId = useCallback(() => {
+  const getChannelName = useCallback(() => {
     if (!syncEndpoint) {
       return null;
     }
     try {
       const url = new URL(syncEndpoint, window.location.origin);
-      return url.searchParams.get("deckId");
+      const deckId = url.searchParams.get("deckId");
+      return deckId ? `better-slides-notes-${deckId}` : null;
     } catch {
       return null;
     }
   }, [syncEndpoint]);
 
-  const getChannelName = useCallback(() => {
-    const deckId = extractDeckId();
-    if (!deckId) {
-      return null;
-    }
-    return `better-slides-notes-${deckId}`;
-  }, [extractDeckId]);
-
-  const getCurrentPage = useCallback(() => {
+  const getUrlPage = useCallback(() => {
     const match = pathname.match(SLIDE_INDEX_RE);
     return match ? Number(match[1]) : 1;
   }, [pathname]);
-
-  useEffect(() => {
-    projectedPageRef.current = getCurrentPage();
-  }, [getCurrentPage]);
 
   useEffect(() => {
     setNavigationKeybinds(loadNavigationKeybinds());
@@ -85,6 +99,7 @@ export function SlideDeck({
     };
   }, []);
 
+  /** Tells notes windows in this browser which slide the deck is on. */
   const broadcastState = useCallback(
     (page: number) => {
       const channelName = getChannelName();
@@ -92,66 +107,21 @@ export function SlideDeck({
         return;
       }
       const channel = new BroadcastChannel(channelName);
-      channel.postMessage({ kind: "state", slide: page, total: slides.length });
+      channel.postMessage({ kind: "state", slide: page, total });
       channel.close();
     },
-    [getChannelName, slides.length]
-  );
-
-  useEffect(() => {
-    if (!syncEndpoint) {
-      return;
-    }
-    const page = getCurrentPage();
-    broadcastState(page);
-    fetch(syncEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slide: page, total: slides.length }),
-    }).catch(() => {
-      // ignore sync errors
-    });
-  }, [broadcastState, syncEndpoint, getCurrentPage, slides.length]);
-
-  useEffect(() => {
-    const page = getCurrentPage();
-    broadcastState(page);
-  }, [broadcastState, getCurrentPage]);
-
-  // Heartbeat: keep notes window showing "Live" when slides are idle.
-  useEffect(() => {
-    if (!syncEndpoint) {
-      return;
-    }
-    const id = setInterval(() => {
-      broadcastState(getCurrentPage());
-    }, 2000);
-    return () => clearInterval(id);
-  }, [broadcastState, getCurrentPage, syncEndpoint]);
-
-  const syncToServer = useCallback(
-    (page: number) => {
-      if (!syncEndpoint) {
-        return;
-      }
-      fetch(syncEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slide: page, total: slides.length }),
-      }).catch(() => {
-        // ignore sync errors
-      });
-    },
-    [syncEndpoint, slides.length]
+    [getChannelName, total]
   );
 
   const navigateToPage = useCallback(
-    async (targetPage: number) => {
-      const boundedPage = Math.max(1, Math.min(targetPage, slides.length));
+    async (targetPage: number, options: NavigateOptions = {}) => {
+      const boundedPage = Math.max(1, Math.min(targetPage, total));
       if (isNavigatingRef.current) {
-        if (boundedPage !== projectedPageRef.current) {
-          pendingTargetPageRef.current = boundedPage;
-        }
+        // Mid-transition: remember only the latest target and go there next.
+        pendingTargetRef.current =
+          boundedPage === projectedPageRef.current
+            ? null
+            : { page: boundedPage, options };
         return;
       }
 
@@ -162,41 +132,114 @@ export function SlideDeck({
 
       isNavigatingRef.current = true;
       projectedPageRef.current = boundedPage;
+      // Tell other views straight away, not after the transition.
+      broadcastState(boundedPage);
+      if (!options.fromRemote) {
+        syncClientRef.current?.publish(boundedPage, total);
+      }
 
+      pushedPagesRef.current.add(boundedPage);
       try {
-        const direction = boundedPage > fromPage ? "forward" : "backward";
-        broadcastState(boundedPage);
         await navigateSlideWithTransition({
-          direction,
+          direction: boundedPage > fromPage ? "forward" : "backward",
           href: `${basePath}/${boundedPage}`,
           router,
         });
-        syncToServer(boundedPage);
       } finally {
         isNavigatingRef.current = false;
-        const queuedTarget = pendingTargetPageRef.current;
-        pendingTargetPageRef.current = null;
-        if (
-          typeof queuedTarget === "number" &&
-          queuedTarget !== projectedPageRef.current
-        ) {
-          navigateToPage(queuedTarget).catch(() => {
+        const queued = pendingTargetRef.current;
+        pendingTargetRef.current = null;
+        if (queued && queued.page !== projectedPageRef.current) {
+          navigateToPage(queued.page, queued.options).catch(() => {
             // ignore queued navigation errors
           });
         }
       }
     },
-    [basePath, broadcastState, router, slides.length, syncToServer]
+    [basePath, broadcastState, router, total]
   );
 
-  const navigateByDelta = useCallback(
-    async (delta: 1 | -1) => {
-      await navigateToPage(projectedPageRef.current + delta);
-    },
-    [navigateToPage]
-  );
+  // Remote updates arrive through long-lived listeners; they call the latest
+  // navigateToPage through this ref so the listeners are not recreated.
+  const navigateRef = useRef(navigateToPage);
+  useEffect(() => {
+    navigateRef.current = navigateToPage;
+  }, [navigateToPage]);
 
-  // Broadcast channel — remote control (phone / notes window)
+  // Server sync: one client per deck view, so changes go out one at a time
+  // and this view's own echoes are ignored.
+  useEffect(() => {
+    if (!syncEndpoint) {
+      return;
+    }
+    const client = new PresenterSyncClient({
+      endpoint: syncEndpoint,
+      onRemote: (state: RemoteSlideState) => {
+        navigateRef.current(state.slide, { fromRemote: true }).catch(() => {
+          // ignore remote navigation errors
+        });
+      },
+    });
+    syncClientRef.current = client;
+    return () => {
+      syncClientRef.current = null;
+    };
+  }, [syncEndpoint]);
+
+  // The URL changed without navigateToPage (first load, browser back or
+  // forward): take that slide as current and tell the other views.
+  useEffect(() => {
+    if (isNavigatingRef.current) {
+      return;
+    }
+    const page = getUrlPage();
+    const isFirstAnnouncement = !announcedRef.current;
+    if (!isFirstAnnouncement) {
+      if (page === projectedPageRef.current) {
+        // Arrived where this deck was going; older URLs are no longer due.
+        pushedPagesRef.current.clear();
+        return;
+      }
+      if (pushedPagesRef.current.has(page)) {
+        // A slow URL for a slide this deck already moved past: not a move.
+        pushedPagesRef.current.delete(page);
+        return;
+      }
+    }
+    announcedRef.current = true;
+    projectedPageRef.current = page;
+    broadcastState(page);
+    syncClientRef.current?.publish(page, total);
+  }, [broadcastState, getUrlPage, total]);
+
+  // Exit: end the presentation through the sync client, so "ended" goes out
+  // after any slide change still on its way instead of being overwritten.
+  useEffect(() => {
+    const onEnd = (event: Event) => {
+      const client = syncClientRef.current;
+      if (!client) {
+        return;
+      }
+      event.preventDefault();
+      client.end(total);
+    };
+    window.addEventListener(END_PRESENTATION_EVENT, onEnd);
+    return () => window.removeEventListener(END_PRESENTATION_EVENT, onEnd);
+  }, [total]);
+
+  // Heartbeat: keep notes windows showing "Live" when the deck is idle.
+  useEffect(() => {
+    if (!syncEndpoint) {
+      return;
+    }
+    const id = setInterval(() => {
+      broadcastState(projectedPageRef.current);
+    }, HEARTBEAT_MS);
+    return () => clearInterval(id);
+  }, [broadcastState, syncEndpoint]);
+
+  // Broadcast channel — remote control from a notes window in this browser.
+  // Those moves are sent on to the server, so phones follow too.
   useEffect(() => {
     const channelName = getChannelName();
     if (!channelName) {
@@ -214,11 +257,10 @@ export function SlideDeck({
       }
 
       if (message.kind === "request-state") {
-        const page = getCurrentPage();
         channel.postMessage({
           kind: "state",
-          slide: page,
-          total: slides.length,
+          slide: projectedPageRef.current,
+          total,
         });
         return;
       }
@@ -227,7 +269,7 @@ export function SlideDeck({
         return;
       }
 
-      navigateToPage(message.slide).catch(() => {
+      navigateRef.current(message.slide).catch(() => {
         // ignore remote control navigation errors
       });
     };
@@ -237,10 +279,9 @@ export function SlideDeck({
       channel.removeEventListener("message", onMessage);
       channel.close();
     };
-  }, [getChannelName, getCurrentPage, navigateToPage, slides.length]);
+  }, [getChannelName, total]);
 
-  const initializedRef = useRef(false);
-
+  // Server stream — follow moves made on other devices (e.g. a phone).
   useEffect(() => {
     if (!syncEndpoint) {
       return;
@@ -249,36 +290,28 @@ export function SlideDeck({
     const url = new URL(syncEndpoint, window.location.origin);
     url.pathname = `${url.pathname}/stream`;
     const es = new EventSource(url.toString());
+    // The first message is whatever the server had before this deck opened
+    // (maybe a previous session); this deck's own slide wins over it.
+    let isFirstMessage = true;
 
     es.onmessage = (event: MessageEvent<string>) => {
       try {
-        const data = JSON.parse(event.data) as {
-          slide: number;
-          total: number;
-          ended?: boolean;
-        };
-        if (data.ended) {
+        const data = JSON.parse(event.data) as RemoteSlideState;
+        if (isFirstMessage) {
+          isFirstMessage = false;
           return;
         }
-
-        if (!initializedRef.current) {
-          initializedRef.current = true;
+        if (data.ended || data.slide < 1) {
           return;
         }
-
-        if (data.slide !== projectedPageRef.current) {
-          navigateToPage(data.slide).catch(() => {
-            // ignore navigation errors
-          });
-        }
+        syncClientRef.current?.receive(data);
       } catch {
         // ignore parse errors
       }
     };
 
     return () => es.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncEndpoint, navigateToPage]);
+  }, [syncEndpoint]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -299,12 +332,12 @@ export function SlideDeck({
       const normalizedKey = normalizeNavigationKey(e.key);
       if (normalizedKey === navigationKeybinds.nextKey) {
         e.preventDefault();
-        navigateByDelta(1).catch(() => {
+        navigateRef.current(projectedPageRef.current + 1).catch(() => {
           // ignore keyboard navigation errors
         });
       } else if (normalizedKey === navigationKeybinds.prevKey) {
         e.preventDefault();
-        navigateByDelta(-1).catch(() => {
+        navigateRef.current(projectedPageRef.current - 1).catch(() => {
           // ignore keyboard navigation errors
         });
       }
@@ -314,7 +347,7 @@ export function SlideDeck({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [navigateByDelta, navigationKeybinds]);
+  }, [navigationKeybinds]);
 
   return <>{children}</>;
 }

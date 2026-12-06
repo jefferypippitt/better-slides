@@ -180,7 +180,7 @@ function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
 
 // ── Export ────────────────────────────────────────────────────────────────────
 
-export const mdxBaseComponents = {
+const mdxLayoutComponents = {
   // Layout
   Card,
   Cards,
@@ -262,8 +262,10 @@ export const mdxBaseComponents = {
   SlideStatementList,
   SlideSubtitle,
   SlideTitle,
+};
 
-  // HTML element overrides
+/** Styled HTML elements, for markdown that is not inside a typeset container. */
+const mdxHtmlElementComponents = {
   h3: H3,
   h4: H4,
   p: P,
@@ -275,6 +277,35 @@ export const mdxBaseComponents = {
   strong: Strong,
   em: Em,
   a: Anchor,
+};
+
+function TypesetAnchor({
+  href,
+  children,
+}: {
+  href?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <a href={href} rel="noopener noreferrer" target="_blank">
+      {children}
+    </a>
+  );
+}
+
+export const mdxBaseComponents = {
+  ...mdxLayoutComponents,
+  ...mdxHtmlElementComponents,
+};
+
+/**
+ * For markdown rendered inside a `.typeset` container (slide bodies): typeset
+ * styles the plain HTML elements, so only links keep a component, to open in a
+ * new tab without leaving the presentation.
+ */
+export const mdxTypesetComponents = {
+  ...mdxLayoutComponents,
+  a: TypesetAnchor,
 };
 
 // Backward-compatible export for places that still expect `mdxComponents`.

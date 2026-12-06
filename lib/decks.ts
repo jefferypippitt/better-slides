@@ -4,9 +4,16 @@ import { nanoid } from "nanoid";
 import { type CornerRadius, isCornerRadius } from "./corner-radius";
 import { db } from "./db";
 import { deck as deckTable, deckWidget as deckWidgetTable } from "./db/schema";
+import {
+  type DeckTypography,
+  normalizeDeckTypography,
+  normalizeTypographyOverride,
+  type TypographyOverride,
+} from "./deck-typeset";
 import { toSafeHttpUrl } from "./safe-url";
 import { SHAPE_TYPES, type ShapeType } from "./shapes";
 import { isHexColor } from "./text-color";
+import { splitAttachedWidgets } from "./widget-boxes";
 
 export interface CanvasBox {
   componentName?: string;
@@ -47,6 +54,19 @@ export interface SlideLayout {
   canvasLayout: CanvasBox[];
   id: string;
   speakerNotes?: string;
+  /** Typography this slide sets for itself; anything unset follows the deck. */
+  typography?: TypographyOverride;
+}
+
+/** A slide as written to the `canvas_layout` column, with every field checked. */
+function toStoredSlide(slide: SlideLayout): SlideLayout {
+  const typography = normalizeTypographyOverride(slide.typography);
+  return {
+    id: slide.id,
+    canvasLayout: normalizeCanvasLayout(slide.canvasLayout),
+    speakerNotes: slide.speakerNotes ?? "",
+    ...(typography ? { typography } : {}),
+  };
 }
 
 export interface DeckWidget {
@@ -147,9 +167,9 @@ export function normalizeCanvasLayout(layout: unknown): CanvasBox[] {
   if (!Array.isArray(layout)) {
     return [];
   }
-  return layout
-    .map(normalizeCanvasBox)
-    .filter((b): b is CanvasBox => b !== null);
+  return splitAttachedWidgets(
+    layout.map(normalizeCanvasBox).filter((b): b is CanvasBox => b !== null)
+  );
 }
 
 function normalizeSlideLayout(item: unknown): SlideLayout | null {
@@ -165,6 +185,7 @@ function normalizeSlideLayout(item: unknown): SlideLayout | null {
     canvasLayout: normalizeCanvasLayout(candidate.canvasLayout),
     speakerNotes:
       typeof candidate.speakerNotes === "string" ? candidate.speakerNotes : "",
+    typography: normalizeTypographyOverride(candidate.typography),
   };
 }
 
@@ -207,6 +228,8 @@ export interface Deck {
   /** Each entry is one presentation slide with its own canvas layout. */
   slides: SlideLayout[];
   title: string;
+  /** Font for each markdown role (title, subtitle, body) across the deck. */
+  typography: DeckTypography;
   updatedAt: string;
   userId: string;
   widgets: DeckWidget[];
@@ -223,6 +246,7 @@ function rowToDeck(row: DeckRow, widgets: DeckWidget[]): Deck {
     mdx: row.mdx,
     widgets,
     slides: parseSlides(row.canvasLayout),
+    typography: normalizeDeckTypography(row.typography),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -304,8 +328,12 @@ export async function listUserDecks(userId: string): Promise<Deck[]> {
 const MAX_DECKS_PER_USER = 50;
 
 export async function saveDeck(
-  data: Omit<Deck, "id" | "createdAt" | "updatedAt" | "widgets"> & {
+  data: Omit<
+    Deck,
+    "id" | "createdAt" | "updatedAt" | "widgets" | "typography"
+  > & {
     id?: string;
+    typography?: DeckTypography;
   }
 ): Promise<Deck> {
   const existing = await db
@@ -321,11 +349,7 @@ export async function saveDeck(
 
   const now = new Date();
   const id = data.id ?? nanoid();
-  const slides = data.slides.map((s) => ({
-    id: s.id,
-    canvasLayout: normalizeCanvasLayout(s.canvasLayout),
-    speakerNotes: s.speakerNotes ?? "",
-  }));
+  const slides = data.slides.map(toStoredSlide);
   const [row] = await db
     .insert(deckTable)
     .values({
@@ -334,6 +358,7 @@ export async function saveDeck(
       title: data.title,
       mdx: data.mdx,
       canvasLayout: slides,
+      typography: normalizeDeckTypography(data.typography),
       createdAt: now,
       updatedAt: now,
     })
@@ -344,7 +369,7 @@ export async function saveDeck(
 export async function updateDeck(
   deckId: string,
   userId: string,
-  updates: Partial<Pick<Deck, "title" | "mdx" | "slides">>
+  updates: Partial<Pick<Deck, "title" | "mdx" | "slides" | "typography">>
 ): Promise<Deck | null> {
   const set: Partial<DeckRow> & { updatedAt: Date } = {
     updatedAt: new Date(),
@@ -356,11 +381,10 @@ export async function updateDeck(
     set.mdx = updates.mdx;
   }
   if (updates.slides !== undefined) {
-    set.canvasLayout = updates.slides.map((s) => ({
-      id: s.id,
-      canvasLayout: normalizeCanvasLayout(s.canvasLayout),
-      speakerNotes: s.speakerNotes ?? "",
-    }));
+    set.canvasLayout = updates.slides.map(toStoredSlide);
+  }
+  if (updates.typography !== undefined) {
+    set.typography = normalizeDeckTypography(updates.typography);
   }
 
   const rows = await db

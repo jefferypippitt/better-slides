@@ -4,16 +4,26 @@ import { notFound } from "next/navigation";
 import { Tweet } from "react-tweet";
 import { ClientMdxRenderer } from "@/components/mdx/client-mdx-renderer";
 import { ClientWidgetSlot } from "@/components/mdx/client-widget-slot";
+import { FitToBox } from "@/components/mdx/fit-to-box";
 import { TimerBox } from "@/components/present/timer-box";
 import { Slide } from "@/components/slides/primitives";
 import {
   CORNER_RADIUS_CLASSES,
   DEFAULT_CORNER_RADIUS,
 } from "@/lib/corner-radius";
+import {
+  getDeckTypographyStyle,
+  resolveSlideTypography,
+  SLIDE_MARKDOWN_BODY_CLASSES,
+  SLIDE_SECTION_HEADING_CLASSES,
+  SLIDE_TEXT_STYLE_CLASSES,
+  type SlideTextStyle,
+} from "@/lib/deck-typeset";
 import { extractTweetId, toYoutubeEmbedUrl } from "@/lib/embeds";
 import type { MarkdownSection } from "@/lib/sections";
 import { parseMarkdownSections } from "@/lib/sections";
 import { SHAPE_CLIP_PATHS } from "@/lib/shapes";
+import { getWidgetBoxNames, removeWidgetTags } from "@/lib/widget-boxes";
 import { getAuthorizedDeckForPresent } from "@/server/present";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +31,8 @@ export const dynamic = "force-dynamic";
 const HEADING_PREFIX_RE = /^#{1,6}\s+/;
 const PRESENT_FRAME_CLASSES =
   "slide-view @container absolute inset-4 overflow-hidden rounded-2xl bg-background";
+/** Markdown-only decks render each section as a whole slide, styled by typeset. */
+const STANDARD_SLIDE_MARKDOWN_CLASSES = "typeset typeset-slide";
 
 interface RenderCanvasBoxArgs {
   box: NonNullable<
@@ -31,6 +43,8 @@ interface RenderCanvasBoxArgs {
   slideCount: number;
   slideIndex: number;
   uploadedWidgets: { compiledJs: string; componentName: string }[];
+  /** Widgets this slide shows in their own boxes. */
+  widgetBoxNames: string[];
 }
 
 interface Props {
@@ -62,14 +76,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function getTextStyleClasses(textStyle: "title" | "subtitle" | "body"): string {
-  if (textStyle === "title") {
-    return "text-[clamp(2rem,6cqw,6rem)] font-bold leading-[0.95] tracking-tight";
-  }
-  if (textStyle === "subtitle") {
-    return "text-[clamp(1.25rem,3.5cqw,2.8rem)] font-semibold leading-tight tracking-tight";
-  }
-  return "text-[clamp(1rem,2cqw,1.5rem)] font-medium leading-snug tracking-normal";
+function getTextStyleClasses(textStyle: SlideTextStyle): string {
+  return SLIDE_TEXT_STYLE_CLASSES[textStyle];
 }
 
 function stripSectionHeading(content: string): string {
@@ -89,6 +97,7 @@ function renderCanvasBox({
   slideIndex,
   slideCount,
   uploadedWidgets,
+  widgetBoxNames,
 }: RenderCanvasBoxArgs) {
   if (box.kind === "separator") {
     const isVertical = box.h > box.w;
@@ -118,7 +127,7 @@ function renderCanvasBox({
     }
     return (
       <div
-        className="absolute overflow-auto p-3"
+        className="absolute overflow-hidden p-3"
         key={box.id}
         style={{
           height: `${box.h}%`,
@@ -127,10 +136,12 @@ function renderCanvasBox({
           width: `${box.w}%`,
         }}
       >
-        <ClientWidgetSlot
-          componentName={box.componentName}
-          uploadedWidgets={uploadedWidgets}
-        />
+        <FitToBox>
+          <ClientWidgetSlot
+            componentName={box.componentName}
+            uploadedWidgets={uploadedWidgets}
+          />
+        </FitToBox>
       </div>
     );
   }
@@ -367,6 +378,7 @@ function renderCanvasBox({
         section={section}
         textStyle={textStyle}
         uploadedWidgets={uploadedWidgets}
+        widgetBoxNames={widgetBoxNames}
       />
     </div>
   );
@@ -376,21 +388,36 @@ function SectionBoxContent({
   section,
   textStyle,
   uploadedWidgets,
+  widgetBoxNames,
 }: {
   section: MarkdownSection;
   textStyle: "title" | "subtitle" | "body";
   uploadedWidgets: { compiledJs: string; componentName: string }[];
+  widgetBoxNames: string[];
 }) {
-  const bodyMdx = stripSectionHeading(section.content);
+  // Title and Subtitle boxes show only the heading, as on the edit canvas.
+  // A Body box leaves out widgets the slide already shows in their own box.
+  const bodyMdx =
+    textStyle === "body"
+      ? removeWidgetTags(stripSectionHeading(section.content), widgetBoxNames)
+      : "";
   return (
-    <div className="flex h-full flex-col gap-2 overflow-auto">
-      <p className={`wrap-break-word ${getTextStyleClasses(textStyle)}`}>
+    <div className="flex h-full flex-col gap-(--slide-flow) overflow-auto">
+      {/* The heading always uses the heading font; the box style sets its size. */}
+      <p
+        className={`wrap-break-word ${
+          textStyle === "body"
+            ? SLIDE_SECTION_HEADING_CLASSES
+            : getTextStyleClasses(textStyle)
+        }`}
+      >
         {section.heading}
       </p>
       {bodyMdx && (
         <ClientMdxRenderer
-          className="text-[clamp(0.85rem,1.5cqw,1.2rem)] text-muted-foreground leading-snug [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.9em] [&_em]:text-muted-foreground [&_li]:mb-0.5 [&_ol]:text-muted-foreground [&_p]:text-muted-foreground [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:text-muted-foreground"
+          className={SLIDE_MARKDOWN_BODY_CLASSES}
           source={bodyMdx}
+          typeset
           uploadedWidgets={uploadedWidgets}
         />
       )}
@@ -404,6 +431,7 @@ export default async function SlidePage({ params }: Props) {
   if (!deck) {
     notFound();
   }
+  const frameStyle = getDeckTypographyStyle(deck.typography);
   const uploadedWidgets = deck.widgets.map((widget) => ({
     compiledJs: widget.compiledJs,
     componentName: widget.componentName,
@@ -417,6 +445,10 @@ export default async function SlidePage({ params }: Props) {
     if (!slideLayout) {
       notFound();
     }
+    // Each slide can set its own typography on top of the deck's.
+    const slideFrameStyle = getDeckTypographyStyle(
+      resolveSlideTypography(deck.typography, slideLayout.typography)
+    );
 
     const sections = parseMarkdownSections(deck.mdx);
     const sectionById = new Map<string, MarkdownSection>();
@@ -466,14 +498,15 @@ export default async function SlidePage({ params }: Props) {
       return box.sectionId ? sectionById.has(box.sectionId) : false;
     };
     const renderableBoxes = slideLayout.canvasLayout.filter(isBoxRenderable);
+    const widgetBoxNames = getWidgetBoxNames(slideLayout.canvasLayout);
 
     if (renderableBoxes.length === 0) {
       // Empty canvas slide — render a blank slide
-      return <div className={PRESENT_FRAME_CLASSES} />;
+      return <div className={PRESENT_FRAME_CLASSES} style={slideFrameStyle} />;
     }
 
     return (
-      <div className={PRESENT_FRAME_CLASSES}>
+      <div className={PRESENT_FRAME_CLASSES} style={slideFrameStyle}>
         {renderableBoxes.map((box) =>
           renderCanvasBox({
             box,
@@ -482,6 +515,7 @@ export default async function SlidePage({ params }: Props) {
             slideIndex,
             slideCount: deck.slides.length,
             uploadedWidgets,
+            widgetBoxNames,
           })
         )}
       </div>
@@ -498,9 +532,14 @@ export default async function SlidePage({ params }: Props) {
   const source = sections[slideIndex].content;
 
   return (
-    <div className={PRESENT_FRAME_CLASSES}>
+    <div className={PRESENT_FRAME_CLASSES} style={frameStyle}>
       <Slide className="h-full w-full">
-        <ClientMdxRenderer source={source} uploadedWidgets={uploadedWidgets} />
+        <ClientMdxRenderer
+          className={STANDARD_SLIDE_MARKDOWN_CLASSES}
+          source={source}
+          typeset
+          uploadedWidgets={uploadedWidgets}
+        />
       </Slide>
     </div>
   );
