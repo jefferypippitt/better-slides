@@ -1,12 +1,11 @@
 "use client";
 
-import {
-  ArrowSquareOutIcon,
-  DotsThreeVerticalIcon,
-} from "@phosphor-icons/react";
-import Link from "next/link";
+import { CaretRightIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
-
+import {
+  DECK_SETTINGS_PANEL_ID,
+  DeckSettingsPanel,
+} from "@/components/editor/sidebar/deck-settings-panel";
 import {
   DeckSidebarDialogs,
   type KeybindDialogTarget,
@@ -43,19 +42,12 @@ import {
 import { NOTES_DIALOG_ID } from "@/components/editor/write/write-speaker-notes-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Item,
   ItemActions,
   ItemContent,
   ItemTitle,
 } from "@/components/ui/item";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { authClient, signOut as authSignOut } from "@/lib/auth-client";
 import type { CanvasBox, Deck } from "@/lib/decks";
 import {
@@ -76,7 +68,8 @@ type SidebarPanel =
   | "keybinds"
   | "presenter"
   | "fonts"
-  | "transitions";
+  | "transitions"
+  | "deck";
 
 /** The Notes row opens the selected slide's notes dialog, not a panel. */
 export interface NotesRowControls {
@@ -84,7 +77,28 @@ export interface NotesRowControls {
   open: boolean;
 }
 
+/** Makes the selected view obvious; the outline toggle alone is faint. */
+export const VIEW_TOGGLE_CLASSES =
+  "flex-1 text-muted-foreground data-[state=on]:bg-accent data-[state=on]:text-foreground";
+
+/** Which editor view is showing: the markdown text or the slide layout. */
+export type WriteViewMode = "editor" | "layout";
+
+/**
+ * The deck's own actions, which used to live in the top bar: switching
+ * between Write and Layout, creating a deck, and presenting (shown in the
+ * Layout view's toolbar). Edits save on their own, so there is no Save.
+ */
+export interface DeckActionsControls {
+  onNewDeck: () => void | Promise<void>;
+  onPresent: () => void;
+  onViewModeChange: (next: WriteViewMode) => void;
+  presenting: boolean;
+  viewMode: WriteViewMode;
+}
+
 interface DeckSidebarProps {
+  actions: DeckActionsControls;
   activeDeckId: string | null;
   decks: Deck[];
   /** Without these there is no Notes row (there are no slides to annotate). */
@@ -101,6 +115,124 @@ interface DeckSidebarProps {
   typesetControls: TypesetPanelControls;
   /** Uploaded TSX widgets; without these there is no Widgets row. */
   widgets?: WidgetsPanelControls;
+}
+
+/** Write / Layout switch, in the 36px header row every editor column has. */
+function ViewSwitch({
+  onChange,
+  value,
+}: {
+  onChange: (next: WriteViewMode) => void;
+  value: WriteViewMode;
+}) {
+  return (
+    <div className="flex h-9 shrink-0 items-center border-b px-2">
+      <ToggleGroup
+        aria-label="Editor view"
+        className="w-full"
+        onValueChange={(next) => {
+          if (next === "editor" || next === "layout") {
+            onChange(next);
+          }
+        }}
+        size="sm"
+        type="single"
+        value={value}
+        variant="outline"
+      >
+        <ToggleGroupItem className={VIEW_TOGGLE_CLASSES} value="editor">
+          Write
+        </ToggleGroupItem>
+        <ToggleGroupItem className={VIEW_TOGGLE_CLASSES} value="layout">
+          Layout
+        </ToggleGroupItem>
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** Leaving the Fonts panel drops any font still being previewed. */
+function stopFontPreview(
+  openPanel: SidebarPanel | null,
+  controls: TypesetPanelControls
+) {
+  if (openPanel === "fonts") {
+    controls.onPreview(null);
+  }
+}
+
+/** The deck whose settings panel is open, if that panel is open. */
+function getSettingsDeck(
+  decks: Deck[],
+  openPanel: SidebarPanel | null,
+  settingsDeckId: string | null
+): Deck | undefined {
+  if (openPanel !== "deck") {
+    return;
+  }
+  return decks.find((deck) => deck.id === settingsDeckId);
+}
+
+/**
+ * A deck in the list: click its name to open it, or its chevron to open its
+ * settings beside the sidebar (rename, delete), like the Fonts row.
+ */
+function DeckListItem({
+  active,
+  deck,
+  onSelect,
+  onToggleSettings,
+  settingsOpen,
+}: {
+  active: boolean;
+  deck: Deck;
+  onSelect: () => void;
+  onToggleSettings: () => void;
+  settingsOpen: boolean;
+}) {
+  const itemClasses = active
+    ? "border-accent/50 bg-accent/60"
+    : "hover:bg-accent/30";
+  const titleClasses = active
+    ? "text-accent-foreground"
+    : "text-muted-foreground hover:text-foreground";
+  return (
+    <li>
+      <Item
+        className={`gap-1 p-0.5 transition-colors ${itemClasses}`}
+        size="xs"
+        variant="outline"
+      >
+        <ItemContent className="min-w-0">
+          <button
+            className={`w-full truncate rounded-md px-2 py-0.5 text-left text-xs transition-colors ${titleClasses}`}
+            onClick={onSelect}
+            type="button"
+          >
+            <ItemTitle className="w-full max-w-full font-normal text-xs">
+              {deck.title}
+            </ItemTitle>
+          </button>
+        </ItemContent>
+        <ItemActions>
+          <Button
+            aria-controls={DECK_SETTINGS_PANEL_ID}
+            aria-expanded={settingsOpen}
+            aria-label={`${settingsOpen ? "Close" : "Open"} ${deck.title} settings`}
+            className="shrink-0 text-muted-foreground"
+            onClick={onToggleSettings}
+            size="icon-xs"
+            variant="ghost"
+          >
+            <CaretRightIcon
+              className={`transition-transform ${settingsOpen ? "rotate-180" : ""}`}
+              size={12}
+            />
+          </Button>
+        </ItemActions>
+      </Item>
+    </li>
+  );
 }
 
 function getCurrentTargetKey(
@@ -152,6 +284,7 @@ function withUpdatedNavigationKey(
 }
 
 export function DeckSidebar({
+  actions,
   decks,
   activeDeckId,
   onAddElement,
@@ -169,8 +302,6 @@ export function DeckSidebar({
   const [deleteAllDecksDialogOpen, setDeleteAllDecksDialogOpen] =
     useState(false);
   const [deletingAllDecks, setDeletingAllDecks] = useState(false);
-  const [renameTarget, setRenameTarget] = useState<Deck | null>(null);
-  const [renameValue, setRenameValue] = useState("");
   const [separatorDialogOpen, setSeparatorDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [imageUrlValue, setImageUrlValue] = useState("");
@@ -195,6 +326,8 @@ export function DeckSidebar({
   const [navigationKeybinds, setNavigationKeybinds] =
     useState<NavigationKeybinds>(DEFAULT_NAVIGATION_KEYBINDS);
   const [openPanel, setOpenPanel] = useState<SidebarPanel | null>(null);
+  // Which deck's settings panel is open, when openPanel is "deck".
+  const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null);
   const [keybindDialogOpen, setKeybindDialogOpen] = useState(false);
   const [keybindDialogTarget, setKeybindDialogTarget] =
     useState<KeybindDialogTarget | null>(null);
@@ -360,18 +493,6 @@ export function DeckSidebar({
     }
   }
 
-  function openRename(deck: Deck) {
-    setRenameTarget(deck);
-    setRenameValue(deck.title);
-  }
-
-  function commitRename() {
-    if (renameTarget && renameValue.trim()) {
-      onRenameDeck(renameTarget.id, renameValue.trim());
-    }
-    setRenameTarget(null);
-  }
-
   async function handleDeleteAllDecks() {
     if (!onDeleteAllDecks || deletingAllDecks || decks.length === 0) {
       return;
@@ -392,94 +513,80 @@ export function DeckSidebar({
   const presenterPanelOpen = openPanel === "presenter" && Boolean(activeDeckId);
 
   function togglePanel(panel: SidebarPanel) {
-    if (openPanel === "fonts") {
-      // Leaving the typography panel drops any font still being previewed.
-      typesetControls.onPreview(null);
-    }
+    stopFontPreview(openPanel, typesetControls);
     setOpenPanel(openPanel === panel ? null : panel);
   }
+
+  /** Opens one deck's settings, or closes them if that deck's are open. */
+  function toggleDeckSettings(deckId: string) {
+    const closing = openPanel === "deck" && settingsDeckId === deckId;
+    stopFontPreview(openPanel, typesetControls);
+    setSettingsDeckId(deckId);
+    setOpenPanel(closing ? null : "deck");
+  }
+
+  const settingsDeck = getSettingsDeck(decks, openPanel, settingsDeckId);
+
+  const deckList = (
+    <ul className="flex flex-col gap-1">
+      {decks.map((deck) => (
+        <DeckListItem
+          active={deck.id === activeDeckId}
+          deck={deck}
+          key={deck.id}
+          onSelect={() => onSelectDeck(deck.id)}
+          onToggleSettings={() => toggleDeckSettings(deck.id)}
+          settingsOpen={settingsDeck?.id === deck.id}
+        />
+      ))}
+      {decks.length === 0 && (
+        <li className="px-3 py-2 text-muted-foreground text-xs italic">
+          No decks yet
+        </li>
+      )}
+    </ul>
+  );
 
   return (
     <>
       <aside className="flex h-full w-48 shrink-0 flex-col border-r">
-        <ul className="no-scrollbar flex flex-1 flex-col gap-1 overflow-auto p-2">
-          {decks.map((deck) => (
-            <li key={deck.id}>
-              <Item
-                className={`gap-1 p-1 transition-colors ${
-                  deck.id === activeDeckId
-                    ? "border-accent/50 bg-accent/60"
-                    : "hover:bg-accent/30"
-                }`}
-                size="xs"
-                variant="outline"
-              >
-                <ItemContent className="min-w-0">
-                  <button
-                    className={`w-full truncate rounded-md px-2 py-1 text-left text-sm transition-colors ${
-                      deck.id === activeDeckId
-                        ? "text-accent-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                    onClick={() => onSelectDeck(deck.id)}
-                    type="button"
-                  >
-                    <ItemTitle className="w-full max-w-full font-normal">
-                      {deck.title}
-                    </ItemTitle>
-                  </button>
-                </ItemContent>
-                <ItemActions>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        aria-label="Deck options"
-                        className="shrink-0 text-muted-foreground"
-                        size="icon-sm"
-                        variant="ghost"
-                      >
-                        <DotsThreeVerticalIcon size={14} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" side="right">
-                      {activeDeckId === deck.id && (
-                        <>
-                          <DropdownMenuGroup>
-                            <DropdownMenuItem asChild>
-                              <Link href={`/present/${deck.id}/1`}>
-                                <ArrowSquareOutIcon size={13} />
-                                Present
-                              </Link>
-                            </DropdownMenuItem>
-                          </DropdownMenuGroup>
-                          <DropdownMenuSeparator />
-                        </>
-                      )}
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem onSelect={() => openRename(deck)}>
-                          Rename
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => setDeleteTarget(deck)}
-                          variant="destructive"
-                        >
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </ItemActions>
-              </Item>
-            </li>
-          ))}
-          {decks.length === 0 && (
-            <li className="px-3 py-2 text-muted-foreground text-xs italic">
-              No decks yet
-            </li>
-          )}
-        </ul>
+        <ViewSwitch
+          onChange={actions.onViewModeChange}
+          value={actions.viewMode}
+        />
+        {/* Same size and shape as the deck rows below, with + where they
+            have a chevron, in the default (filled) button colours. */}
+        <div className="px-2 pt-2">
+          <Item
+            asChild
+            className="gap-1 border-primary bg-primary p-0.5 text-primary-foreground transition-colors hover:bg-primary/80"
+            size="xs"
+            variant="outline"
+          >
+            <button
+              onClick={() => {
+                actions.onNewDeck();
+              }}
+              type="button"
+            >
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full max-w-full truncate px-2 py-0.5 font-medium text-xs">
+                  Create New Deck
+                </ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <span className="flex size-6 shrink-0 items-center justify-center">
+                  <PlusIcon size={12} />
+                </span>
+              </ItemActions>
+            </button>
+          </Item>
+        </div>
+        <div className="no-scrollbar min-h-0 flex-1 overflow-auto px-2 pt-1 pb-2">
+          {deckList}
+        </div>
 
-        <div className="border-t px-3 py-2">
+        <div className="border-t px-2 py-2">
           <div className="pb-2">
             {/* The text view keeps only Fonts, whose changes show in its
                 preview; everything else belongs to Layout and presenting. */}
@@ -538,7 +645,7 @@ export function DeckSidebar({
               />
             )}
           </div>
-          <div className="-mx-3 mt-2 border-t pt-2">
+          <div className="-mx-2 mt-2 border-t pt-2">
             <UserMenu
               onDeleteAccount={() => {
                 setDeleteAccountDialogOpen(true);
@@ -622,6 +729,15 @@ export function DeckSidebar({
         />
       )}
 
+      {settingsDeck && (
+        <DeckSettingsPanel
+          deck={settingsDeck}
+          key={settingsDeck.id}
+          onDelete={() => setDeleteTarget(settingsDeck)}
+          onRename={(title) => onRenameDeck(settingsDeck.id, title)}
+        />
+      )}
+
       {openPanel === "fonts" && <TypesetPanel controls={typesetControls} />}
 
       {openPanel === "transitions" && (
@@ -678,12 +794,6 @@ export function DeckSidebar({
             setKeybindDialogError(null);
           }
         }}
-        onRenameTargetOpenChange={(open) => {
-          if (!open) {
-            setRenameTarget(null);
-          }
-        }}
-        onRenameValueChange={setRenameValue}
         onResetKeybinds={() => {
           updateNavigationKeybinds(DEFAULT_NAVIGATION_KEYBINDS);
           if (keybindDialogTarget === "prevKey") {
@@ -707,9 +817,6 @@ export function DeckSidebar({
         onYoutubeDialogOpenChange={setYoutubeDialogOpen}
         onYoutubeUrlChange={setYoutubeUrlValue}
         pendingKeybindValue={pendingKeybindValue}
-        renameTarget={renameTarget}
-        renameValue={renameValue}
-        saveRename={commitRename}
         separatorDialogOpen={separatorDialogOpen}
         shapeColor={shapeColor}
         shapeDialogOpen={shapeDialogOpen}

@@ -20,7 +20,8 @@ export interface PanelToggleRowProps {
 
 /**
  * Sidebar row whose chevron opens a panel beside the sidebar and points back
- * to close it. Elements, Navigation Keybinds and Fonts all use it.
+ * to close it. Elements, Navigation Keybinds and Fonts all use it. Rows in
+ * the deck sidebar are the small size: 30px tall, 12px text.
  */
 export function PanelToggleRow({
   disabled = false,
@@ -31,7 +32,7 @@ export function PanelToggleRow({
 }: PanelToggleRowProps) {
   return (
     <Item
-      className={`mt-1 gap-1 p-1 transition-colors ${
+      className={`mt-1 gap-1 p-0.5 transition-colors ${
         open ? "bg-accent/40" : "hover:bg-accent/30"
       }`}
       size="xs"
@@ -39,7 +40,7 @@ export function PanelToggleRow({
     >
       <ItemContent className="min-w-0">
         <ItemTitle
-          className="w-full max-w-full truncate rounded-md px-2 py-1 font-medium text-muted-foreground text-xs"
+          className="w-full max-w-full truncate rounded-md px-2 py-0.5 font-medium text-muted-foreground text-xs"
           title={label}
         >
           {label}
@@ -53,12 +54,12 @@ export function PanelToggleRow({
           className="shrink-0 text-muted-foreground"
           disabled={disabled}
           onClick={onToggle}
-          size="icon-sm"
+          size="icon-xs"
           variant="ghost"
         >
           <CaretRightIcon
             className={`transition-transform ${open ? "rotate-180" : ""}`}
-            size={14}
+            size={12}
           />
         </Button>
       </ItemActions>

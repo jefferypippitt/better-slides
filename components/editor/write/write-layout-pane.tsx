@@ -3,10 +3,12 @@
 import {
   ArrowCounterClockwiseIcon,
   ArrowsLeftRightIcon,
+  PlayIcon,
   Plus,
   Trash,
 } from "@phosphor-icons/react";
 import {
+  type DeckActionsControls,
   DeckSidebar,
   type NotesRowControls,
 } from "@/components/editor/deck-sidebar";
@@ -160,8 +162,11 @@ function SlideTypographySticker({
 function SlideStickers({ slide }: { slide: SlideLayout }) {
   const widgetNames = getWidgetBoxNames(slide.canvasLayout);
   const hasNotes = Boolean(slide.speakerNotes?.trim());
+  // "None" means no animation, so it gets no sticker.
+  const hasTransition =
+    Boolean(slide.transition) && slide.transition !== "none";
   if (
-    !(slide.typography || slide.transition || hasNotes) &&
+    !(slide.typography || hasTransition || hasNotes) &&
     widgetNames.length === 0
   ) {
     return null;
@@ -171,7 +176,7 @@ function SlideStickers({ slide }: { slide: SlideLayout }) {
       {slide.typography && (
         <SlideTypographySticker typography={slide.typography} />
       )}
-      {slide.transition && (
+      {hasTransition && slide.transition && (
         <SlideTransitionSticker transition={slide.transition} />
       )}
       {hasNotes && <SlideNotesSticker notes={slide.speakerNotes ?? ""} />}
@@ -202,8 +207,8 @@ function ResetAllSlidesButton({
           title="Clear transitions, fonts and notes on every slide"
           variant="outline"
         >
-          <ArrowCounterClockwiseIcon />
           Reset All
+          <ArrowCounterClockwiseIcon data-icon="inline-end" />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -227,6 +232,8 @@ function ResetAllSlidesButton({
 }
 
 interface WriteLayoutPaneProps {
+  /** Write/Layout, New deck, Save and Present, shown in the sidebar. */
+  actions: DeckActionsControls;
   activeDeckId: string | null;
   activeSlide: SlideLayout | undefined;
   activeSlideIndex: number;
@@ -266,6 +273,7 @@ interface WriteLayoutPaneProps {
 
 export function WriteLayoutPane({
   typesetControls,
+  actions,
   transitionControls,
   canvasTypography,
   activeDeckId,
@@ -297,6 +305,7 @@ export function WriteLayoutPane({
   return (
     <div className="flex min-h-0 flex-1">
       <DeckSidebar
+        actions={actions}
         activeDeckId={activeDeckId}
         decks={decks}
         notes={notes}
@@ -311,7 +320,7 @@ export function WriteLayoutPane({
         widgets={widgets}
       />
 
-      <aside className="flex w-36 shrink-0 flex-col border-r bg-background">
+      <aside className="flex w-56 shrink-0 flex-col border-r bg-background">
         <div className="flex h-9 shrink-0 items-center border-b px-3">
           <button
             aria-pressed={isDeckScope}
@@ -381,8 +390,8 @@ export function WriteLayoutPane({
             size="sm"
             variant="default"
           >
-            <Plus />
             Add Slide
+            <Plus data-icon="inline-end" />
           </Button>
           <Button
             className="w-full"
@@ -396,8 +405,8 @@ export function WriteLayoutPane({
             }
             variant="destructive"
           >
-            <Trash />
             Delete Slide
+            <Trash data-icon="inline-end" />
           </Button>
           <ResetAllSlidesButton
             disabled={!canResetAllSlides}
@@ -410,12 +419,14 @@ export function WriteLayoutPane({
         {slides.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
             {unplacedSectionCount > 0 && (
-              <Button onClick={onAddUnplacedSections}>
-                <Plus size={14} /> Create slides from markdown
+              <Button onClick={onAddUnplacedSections} size="sm">
+                Create slides from markdown
+                <Plus data-icon="inline-end" />
               </Button>
             )}
-            <Button onClick={onAddSlide} variant="outline">
-              <Plus size={14} /> Add a blank slide
+            <Button onClick={onAddSlide} size="sm" variant="outline">
+              Add a blank slide
+              <Plus data-icon="inline-end" />
             </Button>
           </div>
         ) : (
@@ -426,6 +437,18 @@ export function WriteLayoutPane({
             onLayoutChange={onLayoutChange}
             qrPath={activeDeckId ? `/api/notes-qr/${activeDeckId}` : undefined}
             showSectionsSidebar
+            toolbarEnd={
+              activeDeckId ? (
+                <Button
+                  disabled={actions.presenting}
+                  onClick={actions.onPresent}
+                  size="sm"
+                >
+                  {actions.presenting ? "Opening…" : "Present"}
+                  <PlayIcon data-icon="inline-end" />
+                </Button>
+              ) : undefined
+            }
             typography={canvasTypography}
             uploadedWidgets={deckWidgets.map((widget) => ({
               compiledJs: widget.compiledJs,

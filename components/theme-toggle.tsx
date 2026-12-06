@@ -11,7 +11,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-function ThemeToggle() {
+interface ThemeToggleProps {
+  className?: string;
+  /** "icon-sm" fits the editor's 36px header rows. */
+  size?: "icon" | "icon-sm";
+}
+
+function ThemeToggle({ className, size = "icon" }: ThemeToggleProps = {}) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -32,8 +38,9 @@ function ThemeToggle() {
       <TooltipTrigger asChild>
         <Button
           aria-label={label}
+          className={className}
           onClick={toggleTheme}
-          size="icon"
+          size={size}
           type="button"
           variant="outline"
         >

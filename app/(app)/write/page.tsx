@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { DeckActionsControls } from "@/components/editor/deck-sidebar";
 import type { CanvasBox } from "@/components/editor/layout-canvas";
 import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type {
@@ -19,8 +20,8 @@ import {
 } from "@/components/editor/write/write-editor-pane";
 import { WriteLayoutPane } from "@/components/editor/write/write-layout-pane";
 import { WriteSpeakerNotesDialog } from "@/components/editor/write/write-speaker-notes-dialog";
-import { WriteTopBar } from "@/components/editor/write/write-top-bar";
 import { builtinMdxComponentNames } from "@/components/mdx/mdx-components";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   DEFAULT_SLIDE_TRANSITION,
   type SlideTransitionId,
@@ -66,12 +67,11 @@ interface MdxEditorLikeProps {
   value: string;
 }
 
-const MARKDOWN_EXTS = new Set([".md", ".mdx"]);
 const TRAILING_WHITESPACE_RE = /\s$/;
-const TITLE_MAX_LENGTH = 80;
 const NOTES_MAX_LENGTH = 1500;
-const MDX_MAX_BYTES = 500_000;
 const TYPOGRAPHY_SAVE_DELAY_MS = 400;
+/** How long typing pauses before the markdown saves on its own. */
+const MDX_SAVE_DELAY_MS = 800;
 
 type SpeechRecognitionResultLike = ArrayLike<{ transcript: string }> & {
   isFinal?: boolean;
@@ -114,11 +114,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructorLike | null {
   );
 }
 
-function getFileExt(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot === -1 ? "" : name.slice(dot).toLowerCase();
-}
-
 function newSlide(): SlideLayout {
   return { id: nanoid(), canvasLayout: [], speakerNotes: "" };
 }
@@ -159,8 +154,6 @@ export default function WritePage() {
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const [presenting, setPresenting] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
   const [widgetUploading, setWidgetUploading] = useState(false);
   const [notesDialogOpen, setNotesDialogOpen] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
@@ -168,7 +161,6 @@ export default function WritePage() {
   const [notesSpeechError, setNotesSpeechError] = useState<string | null>(null);
 
   const initialLoadDone = useRef(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const widgetFileInputRef = useRef<HTMLInputElement>(null);
   const notesRecognitionRef = useRef<SpeechRecognitionInstanceLike | null>(
     null
@@ -218,7 +210,28 @@ export default function WritePage() {
     setSpeechSupported(getSpeechRecognitionCtor() !== null);
   }, []);
 
+  /**
+   * Saves markdown typed in the last moment, before the autosave has run,
+   * so switching or creating a deck never drops it.
+   */
+  function flushMdxSave() {
+    const saved = decks.find((d) => d.id === activeDeckId);
+    if (!(activeDeckId && saved) || saved.mdx === mdx) {
+      return;
+    }
+    const deckId = activeDeckId;
+    setDecks((prev) => prev.map((d) => (d.id === deckId ? { ...d, mdx } : d)));
+    updateDeckAction(deckId, { mdx }).catch((err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to save deck.");
+    });
+  }
+
   function handleSelectDeck(id: string) {
+    // The open deck is already loaded; reloading it would drop unsaved text.
+    if (id === activeDeckId) {
+      return;
+    }
+    flushMdxSave();
     const deck = decks.find((d) => d.id === id);
     if (deck) {
       loadDeck(deck);
@@ -226,6 +239,7 @@ export default function WritePage() {
   }
 
   async function handleNewDeck() {
+    flushMdxSave();
     try {
       const deck = await createDeckAction({
         title: DEFAULT_DECK_TITLE,
@@ -332,6 +346,41 @@ export default function WritePage() {
     },
     [activeDeckId, slides, title, mdx, typography, transition]
   );
+
+  // The markdown saves on its own once typing pauses, like slides, fonts and
+  // transitions, so there is no Save button. Ctrl/Cmd+S still saves at once.
+  useEffect(() => {
+    if (!activeDeckId) {
+      // A first deck that was never saved is created on its first edit;
+      // waiting while it saves keeps fast typing from creating it twice.
+      if (saving || mdx === DEFAULT_DECK_MDX) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        handleSave();
+      }, MDX_SAVE_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
+    const saved = decks.find((deck) => deck.id === activeDeckId);
+    if (!saved || saved.mdx === mdx) {
+      return;
+    }
+    const deckId = activeDeckId;
+    const timer = setTimeout(() => {
+      updateDeckAction(deckId, { mdx })
+        .then(() => {
+          setDecks((prev) =>
+            prev.map((deck) => (deck.id === deckId ? { ...deck, mdx } : deck))
+          );
+        })
+        .catch((err: unknown) => {
+          toast.error(
+            err instanceof Error ? err.message : "Failed to save deck."
+          );
+        });
+    }, MDX_SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [activeDeckId, decks, handleSave, mdx, saving]);
 
   // Typography saves on its own, like a rename, so the panel needs no save
   // step. Saves are debounced per deck so shuffling quickly sends one request;
@@ -565,45 +614,6 @@ export default function WritePage() {
       router.push(`/present/${activeDeckId}/1`);
     } finally {
       setPresenting(false);
-    }
-  }
-
-  // ── Content clear / upload ────────────────────────────────────────────
-
-  function handleClear() {
-    setMdx("");
-    setSlides([]);
-    setActiveSlideIndex(0);
-    setUploadError("");
-  }
-
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) {
-      return;
-    }
-    e.target.value = ""; // allow re-selecting the same file
-    setUploadError("");
-    setUploading(true);
-    try {
-      if (!MARKDOWN_EXTS.has(getFileExt(file.name))) {
-        setUploadError("Only Markdown files (.md, .mdx) are supported.");
-        return;
-      }
-      if (file.size > MDX_MAX_BYTES) {
-        setUploadError("File is too large. Maximum size is 500 KB.");
-        return;
-      }
-      const text = await file.text();
-      const cleanedMdx = text.replace(/\r/g, "").split("\0").join("");
-      setMdx(cleanedMdx);
-      setSlides([]);
-      setActiveSlideIndex(0);
-      await handleSave({ mdx: cleanedMdx, slides: [] });
-    } catch {
-      setUploadError("Failed to import Markdown file. Please try again.");
-    } finally {
-      setUploading(false);
     }
   }
 
@@ -937,11 +947,27 @@ export default function WritePage() {
   const slideTransitionOverride = isSlideTypographyScope
     ? activeSlide?.transition
     : undefined;
+  // What the old top bar held, now in the sidebar.
+  const deckActions: DeckActionsControls = {
+    onNewDeck: handleNewDeck,
+    onPresent: handlePresent,
+    onViewModeChange: (next) => {
+      if (next === viewMode) {
+        return;
+      }
+      if (next === "layout") {
+        handleSwitchToLayout().then(() => undefined);
+        return;
+      }
+      setViewMode("editor");
+    },
+    presenting,
+    viewMode,
+  };
   const transitionControls: TransitionsPanelControls = {
     canResetAll:
       transition !== DEFAULT_SLIDE_TRANSITION ||
       slides.some((slide) => slide.transition),
-    deckValue: transition,
     onResetAll: handleResetAllTransitions,
     onChange: (next) => {
       if (isSlideTypographyScope) {
@@ -950,7 +976,6 @@ export default function WritePage() {
         handleTransitionChange(next);
       }
     },
-    overridden: Boolean(slideTransitionOverride),
     scope: effectiveTypographyScope,
     slideLabel: slideTypographyLabel,
     value: slideTransitionOverride ?? transition,
@@ -992,6 +1017,7 @@ export default function WritePage() {
       }),
     missingNames: missingWidgetNames,
     onUpload: handleUploadWidgetToLibrary,
+    uploading: widgetUploading,
     widgetNames: availableWidgetNames,
   };
 
@@ -1015,32 +1041,15 @@ export default function WritePage() {
   }
   return (
     <div className="flex h-svh flex-col overflow-hidden">
-      <WriteTopBar
-        activeDeckId={activeDeckId}
-        decksCount={decks.length}
-        onDeleteAllDecks={handleDeleteAllDecks}
-        onNewDeck={handleNewDeck}
-        onPresent={handlePresent}
-        onSave={() => {
-          handleSave().then(() => undefined);
-        }}
-        onTitleChange={setTitle}
-        onToggleView={() => {
-          if (viewMode === "editor") {
-            handleSwitchToLayout().then(() => undefined);
-            return;
-          }
-          setViewMode("editor");
-        }}
-        presenting={presenting}
-        saving={saving}
-        title={title}
-        titleMaxLength={TITLE_MAX_LENGTH}
-        viewMode={viewMode}
-      />
+      {/* The only thing left up top: the theme, in the corner of the 36px
+          header row every editor column has. */}
+      <div className="fixed top-1 right-2 z-40">
+        <ThemeToggle size="icon-sm" />
+      </div>
 
       {viewMode === "editor" ? (
         <WriteEditorPane
+          actions={deckActions}
           activeDeckId={activeDeckId}
           decks={decks}
           deckWidgets={deckWidgets}
@@ -1048,24 +1057,19 @@ export default function WritePage() {
           MdxEditorComponent={MdxEditor as ComponentType<MdxEditorLikeProps>}
           mdx={mdx}
           mdxSections={mdxSections}
-          onClear={handleClear}
           onDeleteAllDecks={handleDeleteAllDecks}
           onDeleteDeck={handleDeleteDeck}
           onMdxChange={setMdx}
           onRenameDeck={handleRenameDeck}
           onSelectDeck={handleSelectDeck}
           onSetEditorSubView={setEditorSubView}
-          onUploadMarkdown={() => fileInputRef.current?.click()}
-          onUploadWidgetToLibrary={handleUploadWidgetToLibrary}
           previewTypography={previewTypography}
           transitionControls={transitionControls}
           typesetControls={typesetControls}
-          uploadError={uploadError}
-          uploading={uploading}
-          widgetUploading={widgetUploading}
         />
       ) : (
         <WriteLayoutPane
+          actions={deckActions}
           activeDeckId={activeDeckId}
           activeSlide={activeSlide}
           activeSlideIndex={activeSlideIndex}
@@ -1105,14 +1109,7 @@ export default function WritePage() {
         />
       )}
 
-      {/* Hidden file input shared across editor modes */}
-      <input
-        accept=".md,.mdx"
-        className="hidden"
-        onChange={handleFileChange}
-        ref={fileInputRef}
-        type="file"
-      />
+      {/* Hidden file input for the Widgets panel's upload */}
       <input
         accept=".tsx,.ts"
         className="hidden"

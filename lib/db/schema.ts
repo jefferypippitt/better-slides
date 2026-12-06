@@ -68,7 +68,7 @@ export const deck = pgTable("deck", {
   /** Per-role slide fonts; see `normalizeDeckTypography` in lib/deck-typeset. */
   typography: jsonb("typography").notNull().default({}),
   /** Slide transition preset id; see `lib/deck-transitions`. */
-  transition: text("transition").notNull().default("slide"),
+  transition: text("transition").notNull().default("none"),
   createdAt: timestamp("created_at").notNull(),
   updatedAt: timestamp("updated_at").notNull(),
 });

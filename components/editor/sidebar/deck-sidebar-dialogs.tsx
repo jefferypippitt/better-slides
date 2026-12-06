@@ -140,8 +140,6 @@ interface DeckSidebarDialogsProps {
   onImageDialogOpenChange: (open: boolean) => void;
   onImageUrlChange: (value: string) => void;
   onKeybindDialogOpenChange: (open: boolean) => void;
-  onRenameTargetOpenChange: (open: boolean) => void;
-  onRenameValueChange: (value: string) => void;
   onResetKeybinds: () => void;
   onSavePendingKeybind: () => void;
   onSeparatorDialogOpenChange: (open: boolean) => void;
@@ -157,9 +155,6 @@ interface DeckSidebarDialogsProps {
   onYoutubeDialogOpenChange: (open: boolean) => void;
   onYoutubeUrlChange: (value: string) => void;
   pendingKeybindValue: string | null;
-  renameTarget: Deck | null;
-  renameValue: string;
-  saveRename: () => void;
   separatorDialogOpen: boolean;
   shapeColor: string;
   shapeDialogOpen: boolean;
@@ -201,8 +196,6 @@ export function DeckSidebarDialogs({
   onImageDialogOpenChange,
   onImageUrlChange,
   onKeybindDialogOpenChange,
-  onRenameTargetOpenChange,
-  onRenameValueChange,
   onResetKeybinds,
   onSavePendingKeybind,
   onSeparatorDialogOpenChange,
@@ -218,9 +211,6 @@ export function DeckSidebarDialogs({
   onYoutubeDialogOpenChange,
   onYoutubeUrlChange,
   pendingKeybindValue,
-  renameTarget,
-  renameValue,
-  saveRename,
   separatorDialogOpen,
   shapeColor,
   shapeDialogOpen,
@@ -330,8 +320,8 @@ export function DeckSidebarDialogs({
                 onSeparatorDialogOpenChange(false);
               }}
             >
-              <ArrowsVerticalIcon size={13} />
               Vertical
+              <ArrowsVerticalIcon size={13} />
             </AlertDialogAction>
             <AlertDialogAction
               onClick={() => {
@@ -345,8 +335,8 @@ export function DeckSidebarDialogs({
                 onSeparatorDialogOpenChange(false);
               }}
             >
-              <ArrowsHorizontalIcon size={13} />
               Horizontal
+              <ArrowsHorizontalIcon size={13} />
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -814,32 +804,6 @@ export function DeckSidebarDialogs({
             <AlertDialogAction onClick={onDeleteDeck} variant="destructive">
               Delete
             </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        onOpenChange={onRenameTargetOpenChange}
-        open={renameTarget !== null}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Rename deck</AlertDialogTitle>
-          </AlertDialogHeader>
-          <Input
-            aria-label="New deck title"
-            onChange={(e) => onRenameValueChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                saveRename();
-              }
-            }}
-            type="text"
-            value={renameValue}
-          />
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={saveRename}>Rename</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

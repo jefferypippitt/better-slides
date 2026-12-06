@@ -15,7 +15,6 @@ import { flushSync } from "react-dom";
 import { SidePanel } from "@/components/editor/sidebar/panel-card";
 import { Button } from "@/components/ui/button";
 import {
-  getSlideTransition,
   getSlideTransitionClasses,
   SLIDE_BACK_TYPE,
   SLIDE_FORWARD_TYPE,
@@ -32,13 +31,10 @@ export interface TransitionsPanelControls {
   /** The deck's transition, offered as "Deck" in slide scope. */
   /** Whether the deck or any slide differs from the default transition. */
   canResetAll: boolean;
-  deckValue: SlideTransitionId;
   /** Sets the transition in the current scope; null makes the slide follow the deck. */
   onChange: (transition: SlideTransitionId | null) => void;
   /** Default transition for the deck, and every slide follows it again. */
   onResetAll: () => void;
-  /** Whether the selected slide sets its own transition. */
-  overridden: boolean;
   /** "slide" edits the selected slide on top of the deck, as Fonts does. */
   scope: "deck" | "slide";
   /** The selected slide's name; without one only deck scope is offered. */
@@ -124,19 +120,10 @@ export function TransitionsPanel({
 }: {
   controls: TransitionsPanelControls;
 }) {
-  const {
-    canResetAll,
-    deckValue,
-    onChange,
-    onResetAll,
-    overridden,
-    scope,
-    slideLabel,
-    value,
-  } = controls;
+  const { canResetAll, onChange, onResetAll, scope, slideLabel, value } =
+    controls;
   const [previewIndex, setPreviewIndex] = useState(0);
   const isSlideScope = scope === "slide" && Boolean(slideLabel);
-  const followsDeck = isSlideScope && !overridden;
 
   function step(direction: 1 | -1) {
     startTransition(() => {
@@ -187,23 +174,22 @@ export function TransitionsPanel({
         </div>
       </div>
 
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="pb-1 text-[10px] text-muted-foreground">
-          {isSlideScope ? `${slideLabel} enters with` : "All slides"}
-        </legend>
-        {isSlideScope && (
-          <OptionButton
-            label={`Deck · ${getSlideTransition(deckValue).label}`}
-            onClick={() => choose(null)}
-            selected={followsDeck}
-          />
-        )}
+      <fieldset
+        aria-label={
+          isSlideScope
+            ? `${slideLabel} transition`
+            : "Transition for all slides"
+        }
+        className="flex flex-col gap-1.5"
+      >
         {SLIDE_TRANSITIONS.map((transition) => (
           <OptionButton
             key={transition.id}
             label={transition.label}
             onClick={() => choose(transition.id)}
-            selected={!followsDeck && transition.id === value}
+            // The transition this slide (or the deck) uses lights up by its
+            // own name, whether it is the deck's or set for this slide.
+            selected={transition.id === value}
           />
         ))}
       </fieldset>
@@ -214,10 +200,10 @@ export function TransitionsPanel({
         onClick={onResetAll}
         size="sm"
         title="Default transition on every slide"
-        variant="ghost"
+        variant="outline"
       >
-        <ArrowCounterClockwiseIcon />
-        Reset all
+        Reset All
+        <ArrowCounterClockwiseIcon data-icon="inline-end" />
       </Button>
     </SidePanel>
   );

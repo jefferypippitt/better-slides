@@ -400,17 +400,20 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
           size="sm"
           variant="default"
         >
-          <ShuffleIcon />
           Shuffle
+          <ShuffleIcon data-icon="inline-end" />
         </Button>
         <Button
           disabled={!canReset}
           onClick={onReset}
           size="sm"
+          title={
+            isSlideScope ? "Use the deck's typography on this slide" : undefined
+          }
           variant="outline"
         >
-          <ArrowCounterClockwiseIcon />
-          {isSlideScope ? "Use deck typography" : "Reset"}
+          {isSlideScope ? "Default" : "Reset"}
+          <ArrowCounterClockwiseIcon data-icon="inline-end" />
         </Button>
         <Button
           disabled={!canResetAll}
@@ -422,8 +425,8 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
           title="Default typography on every slide"
           variant="ghost"
         >
-          <ArrowCounterClockwiseIcon />
           Reset all
+          <ArrowCounterClockwiseIcon data-icon="inline-end" />
         </Button>
       </div>
     </aside>

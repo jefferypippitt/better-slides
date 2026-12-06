@@ -466,3 +466,22 @@ html:has(.legal-section)::-webkit-scrollbar {
     animation-delay: 0s !important;
   }
 }
+
+/*
+ * The presenter's frame and close button sit above the slide while it
+ * animates and never move: without their own layer the moving slides would
+ * paint over the frame's border, leaving only its rounded corners showing.
+ */
+::view-transition-group(present-frame),
+::view-transition-group(present-close) {
+  z-index: 1;
+  animation: none;
+}
+::view-transition-new(present-frame),
+::view-transition-new(present-close) {
+  animation: none;
+}
+::view-transition-old(present-frame),
+::view-transition-old(present-close) {
+  display: none;
+}

@@ -1,18 +1,15 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { DeckSidebar } from "@/components/editor/deck-sidebar";
+import {
+  type DeckActionsControls,
+  DeckSidebar,
+  VIEW_TOGGLE_CLASSES,
+} from "@/components/editor/deck-sidebar";
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type { TypesetPanelControls } from "@/components/editor/sidebar/typeset-panel";
-import {
-  Menubar,
-  MenubarContent,
-  MenubarItem,
-  MenubarMenu,
-  MenubarSeparator,
-  MenubarTrigger,
-} from "@/components/ui/menubar";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { DeckTypography } from "@/lib/deck-typeset";
 import type { Deck } from "@/lib/decks";
 import type { MarkdownSection } from "@/lib/sections";
@@ -25,6 +22,8 @@ interface MdxEditorProps {
 export type EditorSubView = "text" | "preview";
 
 interface WriteEditorPaneProps {
+  /** Write/Layout, New deck, Save and Present, shown in the sidebar. */
+  actions: DeckActionsControls;
   activeDeckId: string | null;
   decks: Deck[];
   /** Deck widgets, so the Preview tab can render uploaded components. */
@@ -33,26 +32,21 @@ interface WriteEditorPaneProps {
   MdxEditorComponent: ComponentType<MdxEditorProps>;
   mdx: string;
   mdxSections: MarkdownSection[];
-  onClear: () => void;
   onDeleteAllDecks: () => void | Promise<void>;
   onDeleteDeck: (id: string) => void | Promise<void>;
   onMdxChange: (value: string) => void;
   onRenameDeck: (id: string, newTitle: string) => void;
   onSelectDeck: (id: string) => void;
   onSetEditorSubView: (next: EditorSubView) => void;
-  onUploadMarkdown: () => void;
-  onUploadWidgetToLibrary: () => void;
   /** Typography for the Preview tab: the saved one plus any hover preview. */
   previewTypography: DeckTypography;
   transitionControls: TransitionsPanelControls;
   typesetControls: TypesetPanelControls;
-  uploadError: string;
-  uploading: boolean;
-  widgetUploading: boolean;
 }
 
 export function WriteEditorPane({
   typesetControls,
+  actions,
   transitionControls,
   previewTypography,
   activeDeckId,
@@ -62,22 +56,17 @@ export function WriteEditorPane({
   mdx,
   mdxSections,
   MdxEditorComponent,
-  onClear,
   onDeleteAllDecks,
   onDeleteDeck,
   onMdxChange,
   onRenameDeck,
   onSelectDeck,
   onSetEditorSubView,
-  onUploadMarkdown,
-  onUploadWidgetToLibrary,
-  uploadError,
-  uploading,
-  widgetUploading,
 }: WriteEditorPaneProps) {
   return (
     <div className="flex min-h-0 flex-1">
       <DeckSidebar
+        actions={actions}
         activeDeckId={activeDeckId}
         decks={decks}
         onDeleteAllDecks={onDeleteAllDecks}
@@ -89,43 +78,30 @@ export function WriteEditorPane({
         typesetControls={typesetControls}
       />
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1">
-          <Menubar>
-            <MenubarMenu>
-              <MenubarTrigger
-                className={editorSubView === "text" ? "bg-muted" : ""}
-                onClick={() => onSetEditorSubView("text")}
-              >
-                Text
-              </MenubarTrigger>
-              <MenubarContent>
-                <MenubarItem onSelect={onClear}>Clear</MenubarItem>
-                <MenubarSeparator />
-                <MenubarItem disabled={uploading} onSelect={onUploadMarkdown}>
-                  {uploading ? "Importing…" : "Upload Markdown"}
-                </MenubarItem>
-                <MenubarItem
-                  disabled={widgetUploading}
-                  onSelect={onUploadWidgetToLibrary}
-                >
-                  {widgetUploading
-                    ? "Uploading widget…"
-                    : "Upload Widget (.tsx)"}
-                </MenubarItem>
-              </MenubarContent>
-            </MenubarMenu>
-            <MenubarMenu>
-              <MenubarTrigger
-                className={editorSubView === "preview" ? "bg-muted" : ""}
-                onClick={() => onSetEditorSubView("preview")}
-              >
-                Preview
-              </MenubarTrigger>
-            </MenubarMenu>
-          </Menubar>
-          {uploadError && (
-            <span className="text-destructive text-xs">{uploadError}</span>
-          )}
+        {/* 36px row like the sidebar's; Text / Preview match the 28px Write /
+            Layout toggle and the theme button. */}
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2">
+          <ToggleGroup
+            aria-label="Editor tab"
+            // Same width as the sidebar's Write / Layout toggle.
+            className="w-44"
+            onValueChange={(next) => {
+              if (next === "text" || next === "preview") {
+                onSetEditorSubView(next);
+              }
+            }}
+            size="sm"
+            type="single"
+            value={editorSubView}
+            variant="outline"
+          >
+            <ToggleGroupItem className={VIEW_TOGGLE_CLASSES} value="text">
+              Text
+            </ToggleGroupItem>
+            <ToggleGroupItem className={VIEW_TOGGLE_CLASSES} value="preview">
+              Preview
+            </ToggleGroupItem>
+          </ToggleGroup>
         </div>
 
         <div className="min-h-0 flex-1 overflow-hidden">

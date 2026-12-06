@@ -33,7 +33,7 @@ export const SLIDE_TRANSITIONS = [
 
 export type SlideTransitionId = (typeof SLIDE_TRANSITIONS)[number]["id"];
 
-export const DEFAULT_SLIDE_TRANSITION: SlideTransitionId = "slide";
+export const DEFAULT_SLIDE_TRANSITION: SlideTransitionId = "none";
 
 /** Transition types the presenter adds to each slide change. */
 export const SLIDE_FORWARD_TYPE = "slide-forward";

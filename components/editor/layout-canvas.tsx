@@ -11,6 +11,11 @@ import {
   TweetPreview,
   YoutubePreview,
 } from "@/components/editor/embed-previews";
+import {
+  type GridSize,
+  type GridViewMode,
+  LayoutToolbar,
+} from "@/components/editor/layout-toolbar";
 import { TextColorControl } from "@/components/editor/text-color-control";
 import {
   getMdxComponentByName,
@@ -18,10 +23,8 @@ import {
   type UploadedDeckWidget,
 } from "@/components/mdx/component-registry";
 import { FitToBox } from "@/components/mdx/fit-to-box";
-import { Badge } from "@/components/ui/badge";
 import {
   CORNER_RADIUS_CLASSES,
-  CORNER_RADIUS_OPTIONS,
   type CornerRadius,
   DEFAULT_CORNER_RADIUS,
 } from "@/lib/corner-radius";
@@ -47,6 +50,8 @@ import {
 
 /** How far each extra widget added at once is offset, in % of the slide. */
 const WIDGET_STAGGER = 4;
+/** A whole markdown heading line; section cards show it as the title. */
+const HEADING_LINE_RE = /^#+.*$/gm;
 
 export type { CanvasBox } from "@/lib/decks";
 
@@ -56,6 +61,8 @@ interface LayoutCanvasProps {
   onLayoutChange?: (layout: DeckCanvasBox[]) => void;
   qrPath?: string;
   showSectionsSidebar?: boolean;
+  /** Shown at the right end of the toolbar, clear of the theme button. */
+  toolbarEnd?: ReactNode;
   /** Deck fonts per role; the canvas previews them like the presented slide. */
   typography?: DeckTypography;
   uploadedWidgets?: UploadedDeckWidget[];
@@ -63,7 +70,6 @@ interface LayoutCanvasProps {
 
 type ResizeEdge = "e" | "s" | "se" | "sw" | "ne" | "nw" | "w" | "n";
 type CanvasTextStyle = NonNullable<DeckCanvasBox["textStyle"]>;
-type GridViewMode = "off" | "lines";
 interface DragAlignmentState {
   active: boolean;
   xCentered: boolean;
@@ -126,6 +132,7 @@ export function LayoutCanvas({
   onLayoutChange,
   uploadedWidgets = [],
   showSectionsSidebar = true,
+  toolbarEnd,
   typography = DEFAULT_DECK_TYPOGRAPHY,
 }: LayoutCanvasProps) {
   const components = useMemo(
@@ -144,7 +151,7 @@ export function LayoutCanvas({
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
   const [_historyVersion, setHistoryVersion] = useState(0);
   const [gridViewMode, setGridViewMode] = useState<GridViewMode>("lines");
-  const [gridSize, setGridSize] = useState<5 | 10 | 20>(10);
+  const [gridSize, setGridSize] = useState<GridSize>(10);
   const [centerGuidesEnabled, setCenterGuidesEnabled] = useState(true);
   const [dragAlignment, setDragAlignment] = useState<DragAlignmentState>({
     active: false,
@@ -826,9 +833,9 @@ export function LayoutCanvas({
                 see sections here.
               </p>
             )}
-            {sections.map((section, index) => (
+            {sections.map((section) => (
               <button
-                className="cursor-grab select-none rounded-md border bg-card p-2.5 shadow-sm transition-shadow hover:shadow-md active:cursor-grabbing active:opacity-70"
+                className="cursor-grab select-none rounded-md border border-border bg-card p-2.5 text-left transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:border-primary/40 focus-visible:bg-accent/40 active:cursor-grabbing active:opacity-70"
                 draggable
                 key={section.id}
                 onClick={() => insertSection(section.id)}
@@ -841,15 +848,12 @@ export function LayoutCanvas({
                 }}
                 type="button"
               >
-                <div className="mb-1 flex items-center gap-2">
-                  <Badge variant="outline">{index + 1}</Badge>
-                  <span className="min-w-0 flex-1 truncate font-semibold text-xs">
-                    {section.heading}
-                  </span>
-                </div>
+                <p className="mb-1 truncate font-semibold text-xs">
+                  {section.heading}
+                </p>
                 <p className="line-clamp-2 text-[9px] text-muted-foreground leading-relaxed">
                   {section.content
-                    .replace(/^#+\s*/gm, "")
+                    .replace(HEADING_LINE_RE, "")
                     .trim()
                     .slice(0, 100)}
                 </p>
@@ -861,129 +865,32 @@ export function LayoutCanvas({
 
       {/* ── Canvas (16:9 preview, 1-to-1 with presentation) ─────────── */}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {/* Toolbar */}
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[10px] text-muted-foreground">
-          <span className="font-medium">Grid</span>
-          <div className="flex items-center gap-1">
-            <button
-              className={`rounded px-1.5 py-0.5 ${
-                gridViewMode === "off"
-                  ? "bg-muted text-foreground"
-                  : "hover:bg-muted/80"
-              }`}
-              onClick={() => setGridViewMode("off")}
-              type="button"
-            >
-              Off
-            </button>
-            <button
-              className={`rounded px-1.5 py-0.5 ${
-                gridViewMode === "lines"
-                  ? "bg-muted text-foreground"
-                  : "hover:bg-muted/80"
-              }`}
-              onClick={() => setGridViewMode("lines")}
-              type="button"
-            >
-              Lines
-            </button>
-          </div>
-          <div className="mx-1 h-3.5 w-px bg-border" />
-          <div className="flex items-center gap-1">
-            {([5, 10, 20] as const).map((size) => (
-              <button
-                className={`rounded px-1.5 py-0.5 ${
-                  gridSize === size
-                    ? "bg-muted text-foreground"
-                    : "hover:bg-muted/80"
-                }`}
-                key={size}
-                onClick={() => setGridSize(size)}
-                type="button"
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-          <div className="mx-1 h-3.5 w-px bg-border" />
-          <span className="font-medium">Center Axes</span>
-          <button
-            className={`rounded px-1.5 py-0.5 ${
-              centerGuidesEnabled
-                ? "bg-muted text-foreground"
-                : "hover:bg-muted/80"
-            }`}
-            onClick={() => setCenterGuidesEnabled((prev) => !prev)}
-            type="button"
-          >
-            {centerGuidesEnabled ? "On" : "Off"}
-          </button>
-          <div className="mx-1 h-3.5 w-px bg-border" />
-          <button
-            className="rounded px-1.5 py-0.5 hover:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canUndo()}
-            onClick={undo}
-            type="button"
-          >
-            Undo
-          </button>
-          <button
-            className="rounded px-1.5 py-0.5 hover:bg-muted/80"
-            onClick={resetLayout}
-            type="button"
-          >
-            Reset
-          </button>
-          <div className="mx-1 h-3.5 w-px bg-border" />
-          <button
-            className="rounded px-1.5 py-0.5 hover:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canBringForward()}
-            onClick={bringForward}
-            type="button"
-          >
-            Bring forward
-          </button>
-          <button
-            className="rounded px-1.5 py-0.5 hover:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canSendBackward()}
-            onClick={sendBackward}
-            type="button"
-          >
-            Send backward
-          </button>
-          {selectedImageBox && (
-            <>
-              <div className="mx-1 h-3.5 w-px bg-border" />
-              <span className="font-medium">Corners</span>
-              <div className="flex items-center gap-1">
-                {CORNER_RADIUS_OPTIONS.map((option) => {
-                  const isActive =
-                    (selectedImageBox.cornerRadius ?? DEFAULT_CORNER_RADIUS) ===
-                    option.value;
-                  return (
-                    <button
-                      aria-pressed={isActive}
-                      className={`rounded px-1.5 py-0.5 ${
-                        isActive
-                          ? "bg-muted text-foreground"
-                          : "hover:bg-muted/80"
-                      }`}
-                      key={option.value}
-                      onClick={() =>
-                        setBoxCornerRadius(selectedImageBox.id, option.value)
-                      }
-                      type="button"
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-          {selectedTextBox && (
-            <>
-              <div className="mx-1 h-3.5 w-px bg-border" />
+        <LayoutToolbar
+          canBringForward={canBringForward()}
+          canSendBackward={canSendBackward()}
+          canUndo={canUndo()}
+          centerGuidesEnabled={centerGuidesEnabled}
+          cornerRadius={
+            selectedImageBox
+              ? (selectedImageBox.cornerRadius ?? DEFAULT_CORNER_RADIUS)
+              : undefined
+          }
+          gridSize={gridSize}
+          gridViewMode={gridViewMode}
+          onBringForward={bringForward}
+          onCenterGuidesChange={setCenterGuidesEnabled}
+          onCornerRadiusChange={(value) => {
+            if (selectedImageBox) {
+              setBoxCornerRadius(selectedImageBox.id, value);
+            }
+          }}
+          onGridSizeChange={setGridSize}
+          onGridViewModeChange={setGridViewMode}
+          onReset={resetLayout}
+          onSendBackward={sendBackward}
+          onUndo={undo}
+          textColor={
+            selectedTextBox ? (
               <TextColorControl
                 onCommit={commitPendingHistory}
                 onSelect={(color, { live }) =>
@@ -993,9 +900,10 @@ export function LayoutCanvas({
                 }
                 value={selectedTextBox.textColor}
               />
-            </>
-          )}
-        </div>
+            ) : undefined
+          }
+          toolbarEnd={toolbarEnd}
+        />
 
         {/* Letterbox: maintains 16:9 ratio matching the presentation viewport */}
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4">

@@ -52,14 +52,15 @@ export function SlideChrome({ deckId, total, syncEndpoint }: SlideChromeProps) {
 
   return (
     <>
-      {/* Slide frame */}
+      {/* Slide frame. Its own view-transition name keeps it drawn, still,
+          above the slides while they animate (see globals.css). */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-4 z-50 rounded-2xl border border-foreground/15 shadow-[0_0_0_1px_hsl(var(--background))_inset]"
+        className="pointer-events-none fixed inset-4 z-50 rounded-2xl border border-foreground/15 shadow-[0_0_0_1px_hsl(var(--background))_inset] [view-transition-name:present-frame]"
       />
 
       {/* Close button */}
-      <div className="fixed top-6 right-6 z-60">
+      <div className="fixed top-6 right-6 z-60 [view-transition-name:present-close]">
         <button
           aria-label="Exit presentation"
           className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

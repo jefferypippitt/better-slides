@@ -24,12 +24,16 @@ export function TextColorControl({
 
   return (
     <>
-      <span className="font-medium">Text color</span>
+      <span className="shrink-0 font-medium text-[0.8rem] text-muted-foreground">
+        Text color
+      </span>
       <div className="flex items-center gap-1">
         <button
           aria-pressed={isDefault}
-          className={`rounded px-1.5 py-0.5 ${
-            isDefault ? "bg-muted text-foreground" : "hover:bg-muted/80"
+          className={`h-7 rounded-[min(var(--radius-md),12px)] border px-2 text-[0.8rem] ${
+            isDefault
+              ? "bg-accent text-foreground"
+              : "text-muted-foreground hover:bg-muted"
           }`}
           onClick={() => onSelect(undefined, { live: false })}
           type="button"

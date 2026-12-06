@@ -21,6 +21,8 @@ export interface WidgetsPanelControls {
   onAdd: (componentName: string) => void;
   /** Opens the file picker to upload another TSX widget. */
   onUpload: () => void;
+  /** A widget file is uploading. */
+  uploading?: boolean;
   /** Uploaded widget names, one per widget. */
   widgetNames: string[];
 }
@@ -30,7 +32,7 @@ export interface WidgetsPanelControls {
  * slide, or drag it onto the canvas to drop it in place.
  */
 export function WidgetsPanel({ controls }: { controls: WidgetsPanelControls }) {
-  const { missingNames, onAdd, onUpload, widgetNames } = controls;
+  const { missingNames, onAdd, onUpload, uploading, widgetNames } = controls;
   return (
     <SidePanel id={WIDGETS_PANEL_ID} label="Widgets">
       {missingNames.map((name) => (
@@ -61,7 +63,7 @@ export function WidgetsPanel({ controls }: { controls: WidgetsPanelControls }) {
       <PanelCard
         category="TSX file"
         icon={UploadSimpleIcon}
-        label="Upload widget"
+        label={uploading ? "Uploading…" : "Upload widget"}
         onClick={onUpload}
       />
     </SidePanel>
