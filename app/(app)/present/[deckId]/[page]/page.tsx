@@ -7,6 +7,7 @@ import { ClientWidgetSlot } from "@/components/mdx/client-widget-slot";
 import { FitToBox } from "@/components/mdx/fit-to-box";
 import { SlideTransitionFrame } from "@/components/present/slide-transition-frame";
 import { TimerBox } from "@/components/present/timer-box";
+import { CanvasImage } from "@/components/slides/canvas-image";
 import { Slide } from "@/components/slides/primitives";
 import {
   CORNER_RADIUS_CLASSES,
@@ -21,6 +22,7 @@ import {
   type SlideTextStyle,
 } from "@/lib/deck-typeset";
 import { extractTweetId, toYoutubeEmbedUrl } from "@/lib/embeds";
+import { getImageBoxUrls, removeMarkdownImages } from "@/lib/image-boxes";
 import type { MarkdownSection } from "@/lib/sections";
 import { parseMarkdownSections } from "@/lib/sections";
 import { SHAPE_CLIP_PATHS } from "@/lib/shapes";
@@ -40,6 +42,8 @@ interface RenderCanvasBoxArgs {
     Awaited<ReturnType<typeof getAuthorizedDeckForPresent>>
   >["slides"][number]["canvasLayout"][number];
   deckId: string;
+  /** Markdown images this slide shows in their own boxes. */
+  imageBoxUrls: string[];
   sectionById: Map<string, MarkdownSection>;
   slideCount: number;
   slideIndex: number;
@@ -94,6 +98,7 @@ function stripSectionHeading(content: string): string {
 function renderCanvasBox({
   box,
   deckId,
+  imageBoxUrls,
   sectionById,
   slideIndex,
   slideCount,
@@ -162,9 +167,7 @@ function renderCanvasBox({
           width: `${box.w}%`,
         }}
       >
-        {/* biome-ignore lint/performance/noImgElement: user-provided external URLs require img tag */}
-        {/* biome-ignore lint/correctness/useImageSize: dimensions are controlled via CSS for user-provided URLs */}
-        <img alt="" className="h-full w-full object-cover" src={box.imageUrl} />
+        <CanvasImage box={box} />
       </div>
     );
   }
@@ -376,6 +379,7 @@ function renderCanvasBox({
       }}
     >
       <SectionBoxContent
+        imageBoxUrls={imageBoxUrls}
         section={section}
         textStyle={textStyle}
         uploadedWidgets={uploadedWidgets}
@@ -386,21 +390,30 @@ function renderCanvasBox({
 }
 
 function SectionBoxContent({
+  imageBoxUrls,
   section,
   textStyle,
   uploadedWidgets,
   widgetBoxNames,
 }: {
+  imageBoxUrls: string[];
   section: MarkdownSection;
   textStyle: "title" | "subtitle" | "body";
   uploadedWidgets: { compiledJs: string; componentName: string }[];
   widgetBoxNames: string[];
 }) {
   // Title and Subtitle boxes show only the heading, as on the edit canvas.
-  // A Body box leaves out widgets the slide already shows in their own box.
+  // A Body box leaves out widgets and images the slide already shows in
+  // their own boxes.
   const bodyMdx =
     textStyle === "body"
-      ? removeWidgetTags(stripSectionHeading(section.content), widgetBoxNames)
+      ? removeMarkdownImages(
+          removeWidgetTags(
+            stripSectionHeading(section.content),
+            widgetBoxNames
+          ),
+          imageBoxUrls
+        )
       : "";
   return (
     <div className="flex h-full flex-col gap-(--slide-flow) overflow-auto">
@@ -500,6 +513,7 @@ export default async function SlidePage({ params }: Props) {
     };
     const renderableBoxes = slideLayout.canvasLayout.filter(isBoxRenderable);
     const widgetBoxNames = getWidgetBoxNames(slideLayout.canvasLayout);
+    const imageBoxUrls = getImageBoxUrls(slideLayout.canvasLayout);
 
     // An empty canvas slide renders as a blank slide.
     return (
@@ -512,6 +526,7 @@ export default async function SlidePage({ params }: Props) {
             renderCanvasBox({
               box,
               deckId,
+              imageBoxUrls,
               sectionById,
               slideIndex,
               slideCount: deck.slides.length,

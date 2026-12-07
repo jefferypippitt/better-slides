@@ -2,12 +2,12 @@
 
 import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 import { MDXRemote } from "next-mdx-remote";
-import { serialize } from "next-mdx-remote/serialize";
 import { useEffect, useMemo, useState } from "react";
 import {
   resolveMdxComponents,
   type UploadedDeckWidget,
 } from "@/components/mdx/component-registry";
+import { serializeSlideMdx } from "@/lib/mdx-options";
 
 interface ClientMdxRendererProps {
   className?: string;
@@ -44,7 +44,7 @@ export function ClientMdxRenderer({
       };
     }
     setSerialized(null);
-    serialize(source, { parseFrontmatter: false })
+    serializeSlideMdx(source)
       .then((next) => {
         if (!cancelled) {
           setSerialized(next);

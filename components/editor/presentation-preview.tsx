@@ -3,11 +3,11 @@
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 import { MDXRemote } from "next-mdx-remote";
-import { serialize } from "next-mdx-remote/serialize";
 import { useEffect, useMemo, useState } from "react";
 import { resolveMdxComponents } from "@/components/mdx/component-registry";
 import { mdxComponents } from "@/components/mdx/mdx-components";
 import { convertMarkdownToSlide, hasMdxComponents } from "@/lib/convert-slide";
+import { serializeSlideMdx } from "@/lib/mdx-options";
 
 const Slide = mdxComponents.Slide;
 const SlideTitle = mdxComponents.SlideTitle;
@@ -69,7 +69,7 @@ export function PresentationPreview({
     }
     let cancelled = false;
     setSerialized(null);
-    serialize(slide, { parseFrontmatter: false })
+    serializeSlideMdx(slide)
       .then((s) => {
         if (!cancelled) {
           setSerialized(s);

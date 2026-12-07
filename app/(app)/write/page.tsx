@@ -22,6 +22,8 @@ import { WriteLayoutPane } from "@/components/editor/write/write-layout-pane";
 import { WriteSpeakerNotesDialog } from "@/components/editor/write/write-speaker-notes-dialog";
 import { builtinMdxComponentNames } from "@/components/mdx/mdx-components";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { unwrapActionResult } from "@/lib/action-result";
+import { getDeckTemplate } from "@/lib/deck-templates";
 import {
   DEFAULT_SLIDE_TRANSITION,
   type SlideTransitionId,
@@ -37,10 +39,11 @@ import {
   withoutTypographySettings,
 } from "@/lib/deck-typeset";
 import type { Deck, SlideLayout } from "@/lib/decks";
-import { DEFAULT_DECK_MDX, DEFAULT_DECK_TITLE } from "@/lib/default-deck";
-import { parseMarkdownSections } from "@/lib/sections";
+import { DEFAULT_DECK_TITLE, EMPTY_DECK_MDX } from "@/lib/default-deck";
+import { type MarkdownSection, parseMarkdownSections } from "@/lib/sections";
 import {
   appendUnplacedSectionSlides,
+  findSlideIndexForSection,
   findUnplacedSectionIds,
   generateSlidesFromSections,
   placeWidgetOnSlides,
@@ -125,7 +128,7 @@ export default function WritePage() {
   const [editorSubView, setEditorSubView] = useState<EditorSubView>("text");
   const [decks, setDecks] = useState<Deck[]>([]);
   const [activeDeckId, setActiveDeckId] = useState<string | null>(null);
-  const [mdx, setMdx] = useState(DEFAULT_DECK_MDX);
+  const [mdx, setMdx] = useState(EMPTY_DECK_MDX);
   const [title, setTitle] = useState(DEFAULT_DECK_TITLE);
   const [slides, setSlides] = useState<SlideLayout[]>([]);
   const [deckWidgets, setDeckWidgets] = useState<Deck["widgets"]>([]);
@@ -152,6 +155,9 @@ export default function WritePage() {
     slides: SlideLayout[];
   }>({ deckId: null, slides: [] });
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  // Open the Widgets panel when Layout next appears (from the Preview tab).
+  const [openWidgetsPanelOnLayout, setOpenWidgetsPanelOnLayout] =
+    useState(false);
   const [saving, setSaving] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [widgetUploading, setWidgetUploading] = useState(false);
@@ -161,17 +167,20 @@ export default function WritePage() {
   const [notesSpeechError, setNotesSpeechError] = useState<string | null>(null);
 
   const initialLoadDone = useRef(false);
+  // The draft markdown whose first save failed (deck limit, rate limit), so
+  // autosave doesn't keep retrying it.
+  const failedDraftMdxRef = useRef<string | null>(null);
   const widgetFileInputRef = useRef<HTMLInputElement>(null);
   const notesRecognitionRef = useRef<SpeechRecognitionInstanceLike | null>(
     null
   );
 
   const loadDeck = useCallback((deck: Deck) => {
-    const mdxContent = deck.mdx.trim().length > 0 ? deck.mdx : DEFAULT_DECK_MDX;
     const deckTitle =
       deck.title.trim().length > 0 ? deck.title : DEFAULT_DECK_TITLE;
     setActiveDeckId(deck.id);
-    setMdx(mdxContent);
+    // An empty deck stays empty; it doesn't fall back to the demo template.
+    setMdx(deck.mdx);
     setTitle(deckTitle);
     setSlides(deck.slides);
     setDeckWidgets(deck.widgets);
@@ -221,9 +230,13 @@ export default function WritePage() {
     }
     const deckId = activeDeckId;
     setDecks((prev) => prev.map((d) => (d.id === deckId ? { ...d, mdx } : d)));
-    updateDeckAction(deckId, { mdx }).catch((err: unknown) => {
-      toast.error(err instanceof Error ? err.message : "Failed to save deck.");
-    });
+    updateDeckAction(deckId, { mdx })
+      .then(unwrapActionResult)
+      .catch((err: unknown) => {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to save deck."
+        );
+      });
   }
 
   function handleSelectDeck(id: string) {
@@ -238,13 +251,18 @@ export default function WritePage() {
     }
   }
 
-  async function handleNewDeck() {
+  /** Creates an empty deck, or a copy of the template with this id. */
+  async function handleNewDeck(templateId?: string) {
+    const template = templateId ? getDeckTemplate(templateId) : undefined;
     flushMdxSave();
     try {
-      const deck = await createDeckAction({
-        title: DEFAULT_DECK_TITLE,
-        mdx: DEFAULT_DECK_MDX,
-      });
+      const deck = unwrapActionResult(
+        await createDeckAction(
+          template
+            ? { title: template.title, mdx: template.mdx }
+            : { title: DEFAULT_DECK_TITLE, mdx: EMPTY_DECK_MDX }
+        )
+      );
       setDecks((prev) => [...prev, deck]);
       loadDeck(deck);
     } catch (err) {
@@ -255,12 +273,21 @@ export default function WritePage() {
   }
 
   async function handleRenameDeck(id: string, newTitle: string) {
-    await updateDeckAction(id, { title: newTitle });
-    setDecks((prev) =>
-      prev.map((d) => (d.id === id ? { ...d, title: newTitle } : d))
-    );
-    if (id === activeDeckId) {
-      setTitle(newTitle);
+    try {
+      // The server trims the name, so show what it stored.
+      const { title: savedTitle } = unwrapActionResult(
+        await updateDeckAction(id, { title: newTitle })
+      );
+      setDecks((prev) =>
+        prev.map((d) => (d.id === id ? { ...d, title: savedTitle } : d))
+      );
+      if (id === activeDeckId) {
+        setTitle(savedTitle);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to rename deck."
+      );
     }
   }
 
@@ -273,7 +300,7 @@ export default function WritePage() {
           loadDeck(remaining[0]);
         } else {
           setActiveDeckId(null);
-          setMdx(DEFAULT_DECK_MDX);
+          setMdx(EMPTY_DECK_MDX);
           setTitle(DEFAULT_DECK_TITLE);
           setSlides([]);
           setDeckWidgets([]);
@@ -295,7 +322,7 @@ export default function WritePage() {
     await Promise.all(deckIds.map((id) => deleteDeckAction(id)));
     setDecks([]);
     setActiveDeckId(null);
-    setMdx(DEFAULT_DECK_MDX);
+    setMdx(EMPTY_DECK_MDX);
     setTitle(DEFAULT_DECK_TITLE);
     setSlides([]);
     setDeckWidgets([]);
@@ -311,13 +338,15 @@ export default function WritePage() {
       setSaving(true);
       try {
         if (activeDeckId) {
-          const updated = await updateDeckAction(activeDeckId, {
-            title,
-            mdx: effectiveMdx,
-            slides: effectiveSlides,
-            typography,
-            transition,
-          });
+          const updated = unwrapActionResult(
+            await updateDeckAction(activeDeckId, {
+              title,
+              mdx: effectiveMdx,
+              slides: effectiveSlides,
+              typography,
+              transition,
+            })
+          );
           setDecks((prev) =>
             prev.map((d) => (d.id === updated.id ? updated : d))
           );
@@ -325,18 +354,25 @@ export default function WritePage() {
             setDeckWidgets(updated.widgets);
           }
         } else {
-          const deck = await createDeckAction({
-            title,
-            mdx: effectiveMdx,
-            slides: effectiveSlides,
-            typography,
-            transition,
-          });
+          const deck = unwrapActionResult(
+            await createDeckAction({
+              title,
+              mdx: effectiveMdx,
+              slides: effectiveSlides,
+              typography,
+              transition,
+            })
+          );
           setDecks((prev) => [...prev, deck]);
           setActiveDeckId(deck.id);
           setDeckWidgets(deck.widgets);
         }
       } catch (err) {
+        // Autosave waits for the next edit before trying to create it again,
+        // rather than retrying (and toasting) in a loop.
+        if (!activeDeckId) {
+          failedDraftMdxRef.current = effectiveMdx;
+        }
         toast.error(
           err instanceof Error ? err.message : "Failed to save deck."
         );
@@ -353,7 +389,11 @@ export default function WritePage() {
     if (!activeDeckId) {
       // A first deck that was never saved is created on its first edit;
       // waiting while it saves keeps fast typing from creating it twice.
-      if (saving || mdx === DEFAULT_DECK_MDX) {
+      if (
+        saving ||
+        mdx === EMPTY_DECK_MDX ||
+        mdx === failedDraftMdxRef.current
+      ) {
         return;
       }
       const timer = setTimeout(() => {
@@ -368,6 +408,7 @@ export default function WritePage() {
     const deckId = activeDeckId;
     const timer = setTimeout(() => {
       updateDeckAction(deckId, { mdx })
+        .then(unwrapActionResult)
         .then(() => {
           setDecks((prev) =>
             prev.map((deck) => (deck.id === deckId ? { ...deck, mdx } : deck))
@@ -401,11 +442,13 @@ export default function WritePage() {
       deckId,
       setTimeout(() => {
         timers.delete(deckId);
-        updateDeckAction(deckId, { typography: next }).catch((err: unknown) => {
-          toast.error(
-            err instanceof Error ? err.message : "Failed to save typography."
-          );
-        });
+        updateDeckAction(deckId, { typography: next })
+          .then(unwrapActionResult)
+          .catch((err: unknown) => {
+            toast.error(
+              err instanceof Error ? err.message : "Failed to save typography."
+            );
+          });
       }, TYPOGRAPHY_SAVE_DELAY_MS)
     );
   }
@@ -428,11 +471,13 @@ export default function WritePage() {
     setDecks((prev) =>
       prev.map((d) => (d.id === deckId ? { ...d, transition: next } : d))
     );
-    updateDeckAction(deckId, { transition: next }).catch((err: unknown) => {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to save transition."
-      );
-    });
+    updateDeckAction(deckId, { transition: next })
+      .then(unwrapActionResult)
+      .catch((err: unknown) => {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to save transition."
+        );
+      });
   }
 
   // Speaker notes save on their own, debounced like typography, so the notes
@@ -477,9 +522,11 @@ export default function WritePage() {
       const slidesToSave =
         latest.deckId === deckId ? latest.slides : fallbackSlides;
       try {
-        const updated = await updateDeckAction(deckId, {
-          slides: slidesToSave,
-        });
+        const updated = unwrapActionResult(
+          await updateDeckAction(deckId, {
+            slides: slidesToSave,
+          })
+        );
         setDecks((prev) =>
           prev.map((d) => (d.id === updated.id ? updated : d))
         );
@@ -631,13 +678,15 @@ export default function WritePage() {
       // Auto-save the deck first if it hasn't been persisted yet
       let deckId = activeDeckId;
       if (!deckId) {
-        const deck = await createDeckAction({
-          title,
-          mdx,
-          slides,
-          typography,
-          transition,
-        });
+        const deck = unwrapActionResult(
+          await createDeckAction({
+            title,
+            mdx,
+            slides,
+            typography,
+            transition,
+          })
+        );
         setDecks((prev) => [...prev, deck]);
         setActiveDeckId(deck.id);
         setDeckWidgets(deck.widgets);
@@ -947,15 +996,36 @@ export default function WritePage() {
   const slideTransitionOverride = isSlideTypographyScope
     ? activeSlide?.transition
     : undefined;
+  const mdxSections = useMemo(() => parseMarkdownSections(mdx), [mdx]);
+  const unplacedSectionCount = useMemo(
+    () => findUnplacedSectionIds(slides, mdxSections).length,
+    [slides, mdxSections]
+  );
+  // Layout arranges markdown sections; with none and no slides there is
+  // nothing to open it for.
+  const layoutLocked = mdxSections.length === 0 && slides.length === 0;
+  // Creating or opening an empty deck while in Layout goes back to Write,
+  // where the content comes from.
+  useEffect(() => {
+    if (viewMode === "layout" && layoutLocked) {
+      setViewMode("editor");
+    }
+  }, [viewMode, layoutLocked]);
+
   // What the old top bar held, now in the sidebar.
   const deckActions: DeckActionsControls = {
-    onNewDeck: handleNewDeck,
+    onNewDeck: () => handleNewDeck(),
+    onNewDeckFromTemplate: (templateId) => handleNewDeck(templateId),
+    layoutLocked,
     onPresent: handlePresent,
     onViewModeChange: (next) => {
       if (next === viewMode) {
         return;
       }
       if (next === "layout") {
+        if (layoutLocked) {
+          return;
+        }
         handleSwitchToLayout().then(() => undefined);
         return;
       }
@@ -987,11 +1057,6 @@ export default function WritePage() {
         open: notesDialogOpen,
       }
     : undefined;
-  const mdxSections = useMemo(() => parseMarkdownSections(mdx), [mdx]);
-  const unplacedSectionCount = useMemo(
-    () => findUnplacedSectionIds(slides, mdxSections).length,
-    [slides, mdxSections]
-  );
   const availableWidgetNames = useMemo(
     () => [...new Set(deckWidgets.map((widget) => widget.componentName))],
     [deckWidgets]
@@ -1017,6 +1082,7 @@ export default function WritePage() {
       }),
     missingNames: missingWidgetNames,
     onUpload: handleUploadWidgetToLibrary,
+    openOnMount: openWidgetsPanelOnLayout,
     uploading: widgetUploading,
     widgetNames: availableWidgetNames,
   };
@@ -1025,7 +1091,8 @@ export default function WritePage() {
   // so there is something to arrange straight away. Decks that already have
   // slides keep them as they are; new sections can be added from the Slides
   // column instead, so slides the user deleted do not come back on their own.
-  async function handleSwitchToLayout() {
+  async function handleSwitchToLayout(): Promise<SlideLayout[]> {
+    setOpenWidgetsPanelOnLayout(false);
     if (slides.length === 0 && mdxSections.length > 0) {
       const generated = generateSlidesFromSections(
         mdxSections,
@@ -1034,10 +1101,35 @@ export default function WritePage() {
       setSlides(generated);
       setActiveSlideIndex(0);
       await handleSave({ slides: generated });
-    } else {
-      await handleSave();
+      setViewMode("layout");
+      return generated;
     }
+    await handleSave();
     setViewMode("layout");
+    return slides;
+  }
+
+  /**
+   * From a missing widget in the Preview tab: open Layout on the slide that
+   * shows that section (adding one if no slide does) with the Widgets panel
+   * open, where the widget can be uploaded.
+   */
+  async function handleResolveMissingWidget(section: MarkdownSection) {
+    let layoutSlides = await handleSwitchToLayout();
+    let index = findSlideIndexForSection(layoutSlides, section.id);
+    if (index < 0) {
+      layoutSlides = appendUnplacedSectionSlides(
+        layoutSlides,
+        mdxSections,
+        availableWidgetNames
+      );
+      setSlides(layoutSlides);
+      index = findSlideIndexForSection(layoutSlides, section.id);
+    }
+    if (index >= 0) {
+      setActiveSlideIndex(index);
+    }
+    setOpenWidgetsPanelOnLayout(true);
   }
   return (
     <div className="flex h-svh flex-col overflow-hidden">
@@ -1061,6 +1153,7 @@ export default function WritePage() {
           onDeleteDeck={handleDeleteDeck}
           onMdxChange={setMdx}
           onRenameDeck={handleRenameDeck}
+          onResolveMissingWidget={handleResolveMissingWidget}
           onSelectDeck={handleSelectDeck}
           onSetEditorSubView={setEditorSubView}
           previewTypography={previewTypography}

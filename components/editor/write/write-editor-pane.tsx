@@ -36,6 +36,11 @@ interface WriteEditorPaneProps {
   onDeleteDeck: (id: string) => void | Promise<void>;
   onMdxChange: (value: string) => void;
   onRenameDeck: (id: string, newTitle: string) => void;
+  /** The Preview tab's "Go to slide & upload" on a missing widget. */
+  onResolveMissingWidget: (
+    section: MarkdownSection,
+    componentName: string
+  ) => void;
   onSelectDeck: (id: string) => void;
   onSetEditorSubView: (next: EditorSubView) => void;
   /** Typography for the Preview tab: the saved one plus any hover preview. */
@@ -60,6 +65,7 @@ export function WriteEditorPane({
   onDeleteDeck,
   onMdxChange,
   onRenameDeck,
+  onResolveMissingWidget,
   onSelectDeck,
   onSetEditorSubView,
 }: WriteEditorPaneProps) {
@@ -110,6 +116,7 @@ export function WriteEditorPane({
           )}
           {editorSubView === "preview" && (
             <MarkdownPreview
+              onResolveMissingWidget={onResolveMissingWidget}
               sections={mdxSections}
               typography={previewTypography}
               uploadedWidgets={deckWidgets.map((widget) => ({

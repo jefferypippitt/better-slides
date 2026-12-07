@@ -14,7 +14,8 @@ const TONE_CLASSES = {
 interface PanelCardBaseProps {
   /** Small grey line above the label, like the role on a Fonts row. */
   category: string;
-  icon: Icon;
+  /** Leave out for a text-only card, like a template. */
+  icon?: Icon;
   label: string;
   /** Accessible name when the label alone is not enough, e.g. "Add Image". */
   title?: string;
@@ -45,16 +46,18 @@ function PanelCardContent({
   return (
     <>
       <span className="min-w-0">
-        <span className="block text-[10px] text-muted-foreground">
+        <span className="block truncate text-[10px] text-muted-foreground">
           {category}
         </span>
         <span className="block truncate font-medium text-xs">{label}</span>
       </span>
-      <CardIcon
-        aria-hidden
-        className="shrink-0 text-muted-foreground"
-        size={16}
-      />
+      {CardIcon && (
+        <CardIcon
+          aria-hidden
+          className="shrink-0 text-muted-foreground"
+          size={16}
+        />
+      )}
     </>
   );
 }

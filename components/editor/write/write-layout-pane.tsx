@@ -1,11 +1,9 @@
 "use client";
 
 import {
-  ArrowCounterClockwiseIcon,
   ArrowsLeftRightIcon,
-  PlayIcon,
   Plus,
-  Trash,
+  PresentationIcon,
 } from "@phosphor-icons/react";
 import {
   type DeckActionsControls,
@@ -208,7 +206,6 @@ function ResetAllSlidesButton({
           variant="outline"
         >
           Reset All
-          <ArrowCounterClockwiseIcon data-icon="inline-end" />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -384,6 +381,20 @@ export function WriteLayoutPane({
           ))}
         </div>
         <div className="flex flex-col gap-1.5 border-t p-2">
+          {/* Headings written after the deck already had slides aren't on
+              any slide yet; this adds one slide for each. */}
+          {unplacedSectionCount > 0 && slides.length > 0 && (
+            <Button
+              className="w-full"
+              onClick={onAddUnplacedSections}
+              size="sm"
+              title="Add a slide for each markdown section not on a slide yet"
+              variant="outline"
+            >
+              Add {unplacedSectionCount} new{" "}
+              {unplacedSectionCount === 1 ? "section" : "sections"}
+            </Button>
+          )}
           <Button
             className="w-full"
             onClick={onAddSlide}
@@ -391,7 +402,6 @@ export function WriteLayoutPane({
             variant="default"
           >
             Add Slide
-            <Plus data-icon="inline-end" />
           </Button>
           <Button
             className="w-full"
@@ -406,7 +416,6 @@ export function WriteLayoutPane({
             variant="destructive"
           >
             Delete Slide
-            <Trash data-icon="inline-end" />
           </Button>
           <ResetAllSlidesButton
             disabled={!canResetAllSlides}
@@ -445,7 +454,7 @@ export function WriteLayoutPane({
                   size="sm"
                 >
                   {actions.presenting ? "Opening…" : "Present"}
-                  <PlayIcon data-icon="inline-end" />
+                  <PresentationIcon data-icon="inline-end" />
                 </Button>
               ) : undefined
             }

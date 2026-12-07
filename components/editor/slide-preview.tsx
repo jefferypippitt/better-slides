@@ -2,9 +2,9 @@
 
 import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 import { MDXRemote } from "next-mdx-remote";
-import { serialize } from "next-mdx-remote/serialize";
 import { useEffect, useMemo, useState } from "react";
 import { resolveMdxComponents } from "@/components/mdx/component-registry";
+import { serializeSlideMdx } from "@/lib/mdx-options";
 
 interface SlidePreviewProps {
   currentSlide: number;
@@ -37,7 +37,7 @@ export function SlidePreview({
 
   useEffect(() => {
     let cancelled = false;
-    serialize(slide, { parseFrontmatter: false })
+    serializeSlideMdx(slide)
       .then((s) => {
         if (!cancelled) {
           setSerialized(s);

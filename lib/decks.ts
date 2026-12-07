@@ -1,9 +1,10 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
-
+import { UserFacingError } from "./action-result";
 import { type CornerRadius, isCornerRadius } from "./corner-radius";
 import { db } from "./db";
 import { deck as deckTable, deckWidget as deckWidgetTable } from "./db/schema";
+import { DECK_LIMIT_MESSAGE, MAX_DECKS_PER_USER } from "./deck-limits";
 import {
   normalizeSlideTransition,
   normalizeSlideTransitionOverride,
@@ -27,6 +28,12 @@ export interface CanvasBox {
   customQrUrl?: string;
   h: number;
   id: string;
+  /** Alt text for image boxes made from a markdown image. */
+  imageAlt?: string;
+  /** Caption under the image, from a markdown image's title. */
+  imageCaption?: string;
+  /** "contain" shows the whole image; unset crops it to fill the box. */
+  imageFit?: "contain";
   imageUrl?: string;
   kind?:
     | "section"
@@ -128,6 +135,14 @@ function isValidCanvasBoxCandidate(
   );
 }
 
+const MAX_IMAGE_TEXT_LENGTH = 500;
+
+function toOptionalText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim()
+    ? value.trim().slice(0, MAX_IMAGE_TEXT_LENGTH)
+    : undefined;
+}
+
 function normalizeCanvasBox(item: unknown): CanvasBox | null {
   if (typeof item !== "object" || item === null) {
     return null;
@@ -142,6 +157,9 @@ function normalizeCanvasBox(item: unknown): CanvasBox | null {
     sectionId: candidate.sectionId,
     componentName: candidate.componentName,
     imageUrl: toSafeHttpUrl(candidate.imageUrl),
+    imageAlt: toOptionalText(candidate.imageAlt),
+    imageCaption: toOptionalText(candidate.imageCaption),
+    imageFit: candidate.imageFit === "contain" ? "contain" : undefined,
     cornerRadius: isCornerRadius(candidate.cornerRadius)
       ? candidate.cornerRadius
       : undefined,
@@ -338,8 +356,17 @@ export async function listUserDecks(userId: string): Promise<Deck[]> {
   return rows.map((row) => rowToDeck(row, widgetsByDeckId.get(row.id) ?? []));
 }
 
-const MAX_DECKS_PER_USER = 50;
+async function countUserDecks(userId: string): Promise<number> {
+  return await db.$count(deckTable, eq(deckTable.userId, userId));
+}
 
+/**
+ * Creates a deck, holding each account to MAX_DECKS_PER_USER. The count is
+ * checked before the insert (the usual rejection) and again after it: two
+ * creates racing at the limit can both pass the first check, so whichever
+ * finds the account over the limit afterwards removes its own deck. The
+ * account can never stay above the limit.
+ */
 export async function saveDeck(
   data: Omit<
     Deck,
@@ -350,15 +377,8 @@ export async function saveDeck(
     transition?: SlideTransitionId;
   }
 ): Promise<Deck> {
-  const existing = await db
-    .select({ id: deckTable.id })
-    .from(deckTable)
-    .where(eq(deckTable.userId, data.userId));
-
-  if (existing.length >= MAX_DECKS_PER_USER) {
-    throw new Error(
-      `You've reached the ${MAX_DECKS_PER_USER}-deck limit. Delete an existing deck to create a new one.`
-    );
+  if ((await countUserDecks(data.userId)) >= MAX_DECKS_PER_USER) {
+    throw new UserFacingError(DECK_LIMIT_MESSAGE);
   }
 
   const now = new Date();
@@ -378,6 +398,10 @@ export async function saveDeck(
       updatedAt: now,
     })
     .returning();
+  if ((await countUserDecks(data.userId)) > MAX_DECKS_PER_USER) {
+    await deleteDeck(row.id, data.userId);
+    throw new UserFacingError(DECK_LIMIT_MESSAGE);
+  }
   return rowToDeck(row, []);
 }
 

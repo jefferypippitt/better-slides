@@ -4,6 +4,7 @@ import {
   mdxBaseComponents,
   mdxTypesetComponents,
 } from "@/components/mdx/mdx-components";
+import { MissingWidget } from "@/components/mdx/missing-widget";
 import { RuntimeWidget } from "@/components/mdx/runtime-widget";
 import { mdxWidgetComponents } from "@/components/mdx/widgets/generated-registry";
 
@@ -33,14 +34,7 @@ function createMissingMdxComponent(
   name: string
 ): ComponentType<Record<string, unknown>> {
   return function MissingMdxComponent() {
-    return createElement(
-      "div",
-      {
-        className:
-          "rounded border border-amber-300 bg-amber-50 p-2 text-amber-900 text-xs dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100",
-      },
-      `Unknown MDX component: ${name}`
-    );
+    return createElement(MissingWidget, { componentName: name });
   };
 }
 

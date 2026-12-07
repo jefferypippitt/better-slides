@@ -2,6 +2,7 @@
 
 import { ClientMdxRenderer } from "@/components/mdx/client-mdx-renderer";
 import type { UploadedDeckWidget } from "@/components/mdx/component-registry";
+import { MissingWidgetContext } from "@/components/mdx/missing-widget";
 import {
   type DeckTypography,
   getDeckTypographyStyle,
@@ -15,6 +16,14 @@ import {
 } from "@/lib/sections";
 
 interface MarkdownPreviewProps {
+  /**
+   * A section uses a widget that is not uploaded yet: take the user to that
+   * section's slide to upload it.
+   */
+  onResolveMissingWidget?: (
+    section: MarkdownSection,
+    componentName: string
+  ) => void;
   sections: MarkdownSection[];
   /** The deck's typography, including any hover preview from the panel. */
   typography: DeckTypography;
@@ -42,6 +51,7 @@ function withUniqueKeys(
  * so font, size and rhythm changes can be judged while writing.
  */
 export function MarkdownPreview({
+  onResolveMissingWidget,
   sections,
   typography,
   uploadedWidgets,
@@ -55,7 +65,7 @@ export function MarkdownPreview({
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-muted/30">
+    <div className="h-full overflow-y-auto bg-editor-surface">
       <div
         className="mx-auto flex max-w-3xl flex-col gap-6 p-6"
         style={getDeckTypographyStyle(typography)}
@@ -66,7 +76,7 @@ export function MarkdownPreview({
             <figure className="flex flex-col gap-1.5" key={key}>
               <article
                 aria-label={`Section ${index + 1}: ${section.heading}`}
-                className="@container relative aspect-video overflow-hidden rounded-lg border bg-white shadow-sm dark:bg-neutral-900"
+                className="@container relative aspect-video overflow-hidden rounded-lg border bg-editor-surface shadow-sm"
               >
                 <div className="flex h-full flex-col gap-(--slide-flow) overflow-hidden p-[5cqw]">
                   {hasSectionHeading(section) && (
@@ -77,12 +87,21 @@ export function MarkdownPreview({
                     </h2>
                   )}
                   {body && (
-                    <ClientMdxRenderer
-                      className={SLIDE_MARKDOWN_BODY_CLASSES}
-                      source={body}
-                      typeset
-                      uploadedWidgets={uploadedWidgets}
-                    />
+                    <MissingWidgetContext
+                      value={{
+                        onResolve: onResolveMissingWidget
+                          ? (componentName) =>
+                              onResolveMissingWidget(section, componentName)
+                          : undefined,
+                      }}
+                    >
+                      <ClientMdxRenderer
+                        className={SLIDE_MARKDOWN_BODY_CLASSES}
+                        source={body}
+                        typeset
+                        uploadedWidgets={uploadedWidgets}
+                      />
+                    </MissingWidgetContext>
                   )}
                 </div>
               </article>

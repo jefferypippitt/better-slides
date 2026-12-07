@@ -42,7 +42,7 @@ function summarizeCanvasSlide(
 
   const lines: string[] = [`Slide ${String(slideIndex + 1)}`];
   for (const box of slide.canvasLayout) {
-    if (box.kind === "separator" || !box.sectionId) {
+    if ((box.kind ?? "section") !== "section" || !box.sectionId) {
       continue;
     }
     const section = sectionById.get(box.sectionId);

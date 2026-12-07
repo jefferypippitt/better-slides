@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRightIcon, PlusIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import {
   DECK_SETTINGS_PANEL_ID,
@@ -23,6 +23,10 @@ import {
   PRESENTER_PANEL_ID,
   PresenterPanel,
 } from "@/components/editor/sidebar/presenter-panel";
+import {
+  TEMPLATES_PANEL_ID,
+  TemplatesPanel,
+} from "@/components/editor/sidebar/templates-panel";
 import {
   TRANSITIONS_PANEL_ID,
   TransitionsPanel,
@@ -49,6 +53,7 @@ import {
 } from "@/components/ui/item";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { authClient, signOut as authSignOut } from "@/lib/auth-client";
+import { DECK_LIMIT_MESSAGE, MAX_DECKS_PER_USER } from "@/lib/deck-limits";
 import type { CanvasBox, Deck } from "@/lib/decks";
 import {
   canUseAsNavigationKey,
@@ -69,6 +74,7 @@ type SidebarPanel =
   | "presenter"
   | "fonts"
   | "transitions"
+  | "templates"
   | "deck";
 
 /** The Notes row opens the selected slide's notes dialog, not a panel. */
@@ -90,7 +96,15 @@ export type WriteViewMode = "editor" | "layout";
  * Layout view's toolbar). Edits save on their own, so there is no Save.
  */
 export interface DeckActionsControls {
+  /**
+   * True while the deck has no markdown sections and no slides: Layout
+   * arranges sections, so there is nothing to open it for yet.
+   */
+  layoutLocked: boolean;
+  /** Creates an empty deck. */
   onNewDeck: () => void | Promise<void>;
+  /** Creates a deck from a template (see lib/deck-templates.ts). */
+  onNewDeckFromTemplate: (templateId: string) => void | Promise<void>;
   onPresent: () => void;
   onViewModeChange: (next: WriteViewMode) => void;
   presenting: boolean;
@@ -119,9 +133,11 @@ interface DeckSidebarProps {
 
 /** Write / Layout switch, in the 36px header row every editor column has. */
 function ViewSwitch({
+  layoutLocked,
   onChange,
   value,
 }: {
+  layoutLocked: boolean;
   onChange: (next: WriteViewMode) => void;
   value: WriteViewMode;
 }) {
@@ -131,7 +147,7 @@ function ViewSwitch({
         aria-label="Editor view"
         className="w-full"
         onValueChange={(next) => {
-          if (next === "editor" || next === "layout") {
+          if (next === "editor" || (next === "layout" && !layoutLocked)) {
             onChange(next);
           }
         }}
@@ -143,7 +159,13 @@ function ViewSwitch({
         <ToggleGroupItem className={VIEW_TOGGLE_CLASSES} value="editor">
           Write
         </ToggleGroupItem>
-        <ToggleGroupItem className={VIEW_TOGGLE_CLASSES} value="layout">
+        {/* Locked until the markdown has a section; the empty editor's
+            placeholder says how to get one. */}
+        <ToggleGroupItem
+          className={VIEW_TOGGLE_CLASSES}
+          disabled={layoutLocked}
+          value="layout"
+        >
           Layout
         </ToggleGroupItem>
       </ToggleGroup>
@@ -283,6 +305,63 @@ function withUpdatedNavigationKey(
   };
 }
 
+/** Says why Create New Deck is disabled once the account hits the cap. */
+function DeckLimitNote({ atLimit }: { atLimit: boolean }) {
+  if (!atLimit) {
+    return null;
+  }
+  return (
+    <p className="px-1 pt-1.5 text-[10px] text-muted-foreground leading-snug">
+      {DECK_LIMIT_MESSAGE}
+    </p>
+  );
+}
+
+/**
+ * The Write view's "Delete All Decks" row, under Fonts. It only opens the
+ * confirm dialog. Row-sized, in the Button destructive variant's colours.
+ */
+function DeleteAllDecksRow({
+  canDelete,
+  deckCount,
+  deleting,
+  onClick,
+  viewMode,
+}: {
+  /** False when the page passes no delete-all handler. */
+  canDelete: boolean;
+  deckCount: number;
+  deleting: boolean;
+  onClick: () => void;
+  viewMode: WriteViewMode;
+}) {
+  if (!canDelete || viewMode !== "editor") {
+    return null;
+  }
+  const disabled = deckCount === 0 || deleting;
+  return (
+    <Item
+      asChild
+      className="mt-1 gap-1 border-transparent bg-destructive/10 p-0.5 text-destructive transition-colors hover:bg-destructive/20 focus-visible:ring-destructive/20 disabled:pointer-events-none disabled:opacity-50 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 dark:hover:bg-destructive/30"
+      size="xs"
+      variant="outline"
+    >
+      <button disabled={disabled} onClick={onClick} type="button">
+        <ItemContent className="min-w-0">
+          <ItemTitle className="w-full max-w-full truncate px-2 py-0.5 font-medium text-xs">
+            Delete All Decks
+          </ItemTitle>
+        </ItemContent>
+        <ItemActions>
+          <span className="flex size-6 shrink-0 items-center justify-center">
+            <TrashIcon size={12} />
+          </span>
+        </ItemActions>
+      </button>
+    </Item>
+  );
+}
+
 export function DeckSidebar({
   actions,
   decks,
@@ -325,7 +404,9 @@ export function DeckSidebar({
   );
   const [navigationKeybinds, setNavigationKeybinds] =
     useState<NavigationKeybinds>(DEFAULT_NAVIGATION_KEYBINDS);
-  const [openPanel, setOpenPanel] = useState<SidebarPanel | null>(null);
+  const [openPanel, setOpenPanel] = useState<SidebarPanel | null>(() =>
+    showElementActions && widgets?.openOnMount ? "widgets" : null
+  );
   // Which deck's settings panel is open, when openPanel is "deck".
   const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null);
   const [keybindDialogOpen, setKeybindDialogOpen] = useState(false);
@@ -511,6 +592,10 @@ export function DeckSidebar({
     openPanel === "widgets" && showElementActions && Boolean(widgets);
   // Presenter tools need a saved deck: the notes window and QR use its id.
   const presenterPanelOpen = openPanel === "presenter" && Boolean(activeDeckId);
+  const templatesPanelOpen =
+    openPanel === "templates" && actions.viewMode === "editor";
+  // The server enforces the cap; this only saves a pointless request.
+  const atDeckLimit = decks.length >= MAX_DECKS_PER_USER;
 
   function togglePanel(panel: SidebarPanel) {
     stopFontPreview(openPanel, typesetControls);
@@ -539,11 +624,6 @@ export function DeckSidebar({
           settingsOpen={settingsDeck?.id === deck.id}
         />
       ))}
-      {decks.length === 0 && (
-        <li className="px-3 py-2 text-muted-foreground text-xs italic">
-          No decks yet
-        </li>
-      )}
     </ul>
   );
 
@@ -551,6 +631,7 @@ export function DeckSidebar({
     <>
       <aside className="flex h-full w-48 shrink-0 flex-col border-r">
         <ViewSwitch
+          layoutLocked={actions.layoutLocked}
           onChange={actions.onViewModeChange}
           value={actions.viewMode}
         />
@@ -559,14 +640,16 @@ export function DeckSidebar({
         <div className="px-2 pt-2">
           <Item
             asChild
-            className="gap-1 border-primary bg-primary p-0.5 text-primary-foreground transition-colors hover:bg-primary/80"
+            className="gap-1 border-primary bg-primary p-0.5 text-primary-foreground transition-colors hover:bg-primary/80 disabled:pointer-events-none disabled:opacity-50"
             size="xs"
             variant="outline"
           >
             <button
+              disabled={atDeckLimit}
               onClick={() => {
                 actions.onNewDeck();
               }}
+              title={atDeckLimit ? DECK_LIMIT_MESSAGE : undefined}
               type="button"
             >
               <ItemContent className="min-w-0">
@@ -581,6 +664,7 @@ export function DeckSidebar({
               </ItemActions>
             </button>
           </Item>
+          <DeckLimitNote atLimit={atDeckLimit} />
         </div>
         <div className="no-scrollbar min-h-0 flex-1 overflow-auto px-2 pt-1 pb-2">
           {deckList}
@@ -630,11 +714,30 @@ export function DeckSidebar({
                 )}
               </>
             )}
+            {/* Writing from an example is a Write-view job, so Layout
+                hides it. */}
+            {actions.viewMode === "editor" && (
+              <PanelToggleRow
+                label="Templates"
+                onToggle={() => togglePanel("templates")}
+                open={templatesPanelOpen}
+                panelId={TEMPLATES_PANEL_ID}
+              />
+            )}
             <PanelToggleRow
               label="Fonts"
               onToggle={() => togglePanel("fonts")}
               open={openPanel === "fonts"}
               panelId={TYPESET_PANEL_ID}
+            />
+            <DeleteAllDecksRow
+              canDelete={Boolean(onDeleteAllDecks)}
+              deckCount={decks.length}
+              deleting={deletingAllDecks}
+              onClick={() => {
+                setDeleteAllDecksDialogOpen(true);
+              }}
+              viewMode={actions.viewMode}
             />
             {showElementActions && (
               <PanelToggleRow
@@ -708,6 +811,13 @@ export function DeckSidebar({
 
       {presenterPanelOpen && activeDeckId && (
         <PresenterPanel deckId={activeDeckId} />
+      )}
+
+      {templatesPanelOpen && (
+        <TemplatesPanel
+          atDeckLimit={atDeckLimit}
+          onUseTemplate={actions.onNewDeckFromTemplate}
+        />
       )}
 
       {openPanel === "keybinds" && (

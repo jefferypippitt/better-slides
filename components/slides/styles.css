@@ -90,3 +90,39 @@
 .hljs-selector-class {
   color: var(--sh-entity);
 }
+
+/* Tokens from languages beyond JS/TS (Markdown, diff, CSS, regex, docs). */
+.hljs-regexp,
+.hljs-link,
+.hljs-char.escape_ {
+  color: var(--sh-string);
+}
+
+.hljs-section,
+.hljs-doctag,
+.hljs-selector-attr,
+.hljs-selector-pseudo,
+.hljs-template-tag {
+  color: var(--sh-keyword);
+}
+
+.hljs-title.function_,
+.hljs-variable.language_ {
+  color: var(--sh-class);
+}
+
+.hljs-deletion {
+  color: var(--sh-keyword);
+}
+
+.hljs-addition {
+  color: var(--sh-tag);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}

@@ -1,10 +1,9 @@
 "use client";
 
-import { X } from "@phosphor-icons/react";
+import { XIcon } from "@phosphor-icons/react";
 import Image from "next/image";
 import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 import { MDXRemote } from "next-mdx-remote";
-import { serialize } from "next-mdx-remote/serialize";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -23,6 +22,8 @@ import {
   type UploadedDeckWidget,
 } from "@/components/mdx/component-registry";
 import { FitToBox } from "@/components/mdx/fit-to-box";
+import { CanvasImage } from "@/components/slides/canvas-image";
+import { Button } from "@/components/ui/button";
 import {
   CORNER_RADIUS_CLASSES,
   type CornerRadius,
@@ -37,6 +38,13 @@ import {
   SLIDE_TEXT_STYLE_CLASSES,
 } from "@/lib/deck-typeset";
 import type { CanvasBox as DeckCanvasBox } from "@/lib/decks";
+import {
+  createMarkdownImageBox,
+  findMarkdownImages,
+  getImageBoxUrls,
+  removeMarkdownImages,
+} from "@/lib/image-boxes";
+import { serializeSlideMdx } from "@/lib/mdx-options";
 import { parseMarkdownSections } from "@/lib/sections";
 import { SHAPE_CLIP_PATHS } from "@/lib/shapes";
 import {
@@ -50,6 +58,8 @@ import {
 
 /** How far each extra widget added at once is offset, in % of the slide. */
 const WIDGET_STAGGER = 4;
+/** Size of a box made for a section's markdown image, in % of the slide. */
+const MARKDOWN_IMAGE_BOX_SIZE = { w: 40, h: 50 } as const;
 /** A whole markdown heading line; section cards show it as the title. */
 const HEADING_LINE_RE = /^#+.*$/gm;
 
@@ -84,6 +94,27 @@ const SNAP_THRESHOLD = 1.25;
 const CENTER_SNAP_THRESHOLD = 1.1;
 const MIN_BOX_WIDTH = 15;
 const MIN_BOX_HEIGHT = 10;
+/**
+ * A box's controls show while it is hovered or one of them has keyboard
+ * focus, above the resize handles (z-30).
+ */
+const BOX_CONTROL_REVEAL_CLASSES =
+  "pointer-events-none z-40 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100";
+/** Solid backing, so translucent button fills don't show the slide through. */
+const BOX_CONTROL_BACKING_CLASSES = "inline-flex bg-background";
+/** Room (in % of slide height) the floating text style button needs above. */
+const FLOATING_CONTROL_CLEARANCE = 8;
+
+/**
+ * The text style button floats above the box, or below it when the box is at
+ * the top of the slide. The padding bridges the gap so the pointer can move
+ * from the box to the button without losing hover.
+ */
+function getFloatingControlPosition(boxY: number): string {
+  return boxY >= FLOATING_CONTROL_CLEARANCE
+    ? "bottom-full pb-1.5"
+    : "top-full pt-1.5";
+}
 const HEADING_PREFIX_RE = /^#{1,6}\s+/;
 const BULLET_LINE_RE = /^[-*+]\s+(.+)$/;
 const NUMBERED_LINE_RE = /^\d+\.\s+(.+)$/;
@@ -144,15 +175,18 @@ export function LayoutCanvas({
   // Widgets this slide shows in their own boxes, as a stable key so section
   // bodies are only re-serialized when one is added or removed.
   const widgetBoxNamesKey = getWidgetBoxNames(boxes).join(",");
+  // The same for markdown images shown in boxes of their own. URLs can hold
+  // commas but never spaces, so they are joined with a space.
+  const imageBoxUrlsKey = getImageBoxUrls(boxes).join(" ");
   const [serializedSectionBodies, setSerializedSectionBodies] = useState<
     Record<string, MDXRemoteSerializeResult>
   >({});
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
   const [_historyVersion, setHistoryVersion] = useState(0);
-  const [gridViewMode, setGridViewMode] = useState<GridViewMode>("lines");
+  const [gridViewMode, setGridViewMode] = useState<GridViewMode>("off");
   const [gridSize, setGridSize] = useState<GridSize>(10);
-  const [centerGuidesEnabled, setCenterGuidesEnabled] = useState(true);
+  const [centerGuidesEnabled, setCenterGuidesEnabled] = useState(false);
   const [dragAlignment, setDragAlignment] = useState<DragAlignmentState>({
     active: false,
     xCentered: false,
@@ -162,7 +196,6 @@ export function LayoutCanvas({
   const boxesRef = useRef<DeckCanvasBox[]>(initialLayout ?? []);
   const historyRef = useRef<DeckCanvasBox[][]>([]);
   const historyIndexRef = useRef(0);
-  const snapEnabled = gridViewMode !== "off";
   const selectedImageBox = boxes.find(
     (box) => box.id === selectedBoxId && box.kind === "image"
   );
@@ -185,10 +218,8 @@ export function LayoutCanvas({
     return Math.max(min, Math.min(max, value));
   }
 
+  // Snaps to the grid even while it is hidden; the Grid toggle only shows it.
   function snapValueToGrid(value: number): number {
-    if (!snapEnabled) {
-      return value;
-    }
     const snapped = Math.round(value / gridSize) * gridSize;
     return Math.abs(snapped - value) <= SNAP_THRESHOLD ? snapped : value;
   }
@@ -253,21 +284,24 @@ export function LayoutCanvas({
     const widgetBoxNames = widgetBoxNamesKey
       ? widgetBoxNamesKey.split(",")
       : [];
+    const imageBoxUrls = imageBoxUrlsKey ? imageBoxUrlsKey.split(" ") : [];
     async function serializeSectionBodies() {
       const entries = await Promise.all(
         sections.map(async (section) => {
-          // A widget with its own box is drawn there, not in the text too.
-          const body = removeWidgetTags(
-            stripSectionHeading(section.content),
-            widgetBoxNames
+          // A widget or image with its own box is drawn there, not in the
+          // text too.
+          const body = removeMarkdownImages(
+            removeWidgetTags(
+              stripSectionHeading(section.content),
+              widgetBoxNames
+            ),
+            imageBoxUrls
           );
           if (!body) {
             return null;
           }
           try {
-            const serialized = await serialize(body, {
-              parseFrontmatter: false,
-            });
+            const serialized = await serializeSlideMdx(body);
             return [section.id, serialized] as const;
           } catch {
             return null;
@@ -291,7 +325,7 @@ export function LayoutCanvas({
     return () => {
       cancelled = true;
     };
-  }, [sections, widgetBoxNamesKey]);
+  }, [sections, widgetBoxNamesKey, imageBoxUrlsKey]);
 
   useEffect(() => {
     if (!selectedBoxId) {
@@ -402,9 +436,9 @@ export function LayoutCanvas({
     paragraphs: string[];
     listItems: string[];
   } {
-    const raw = removeWidgetTags(
-      stripSectionHeading(content),
-      getWidgetBoxNames(boxes)
+    const raw = removeMarkdownImages(
+      removeWidgetTags(stripSectionHeading(content), getWidgetBoxNames(boxes)),
+      getImageBoxUrls(boxes)
     );
     const lines = raw
       .split("\n")
@@ -465,9 +499,10 @@ export function LayoutCanvas({
   }
 
   /**
-   * Adds a section box, plus a box of its own for each uploaded widget the
-   * section uses inline that the slide does not show yet. The widget then
-   * sizes apart from the text, which leaves it out (see removeWidgetTags).
+   * Adds a section box, plus a box of its own for each uploaded widget and
+   * markdown image the section uses that the slide does not show yet. Those
+   * then move and resize apart from the text, which leaves them out (see
+   * removeWidgetTags and removeMarkdownImages).
    */
   function addSectionWithWidgets(sectionBox: DeckCanvasBox) {
     const prev = boxesRef.current;
@@ -488,7 +523,36 @@ export function LayoutCanvas({
         `-${index}`
       )
     );
-    applyNextLayout([...prev, sectionBox, ...widgetBoxes]);
+    const imagesOnSlide = new Set(getImageBoxUrls(prev));
+    const images =
+      section && sectionBox.sectionId
+        ? findMarkdownImages(section.content).filter(
+            (image) => !imagesOnSlide.has(image.url)
+          )
+        : [];
+    const imageBoxes = images.map((image, index) => {
+      const offset = (widgetBoxes.length + index) * WIDGET_STAGGER;
+      return createMarkdownImageBox(
+        `image-${Date.now()}-${index}`,
+        sectionBox.sectionId ?? "",
+        image,
+        {
+          x: Math.max(
+            0,
+            Math.min(
+              100 - MARKDOWN_IMAGE_BOX_SIZE.w,
+              sectionBox.x + sectionBox.w + 2 + offset
+            )
+          ),
+          y: Math.max(
+            0,
+            Math.min(100 - MARKDOWN_IMAGE_BOX_SIZE.h, sectionBox.y + offset)
+          ),
+          ...MARKDOWN_IMAGE_BOX_SIZE,
+        }
+      );
+    });
+    applyNextLayout([...prev, sectionBox, ...widgetBoxes, ...imageBoxes]);
   }
 
   function insertSection(sectionId: string) {
@@ -906,13 +970,13 @@ export function LayoutCanvas({
         />
 
         {/* Letterbox: maintains 16:9 ratio matching the presentation viewport */}
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-4">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-editor-surface p-4">
           <div className="relative aspect-video max-h-full w-full shadow-xl ring-1 ring-border/50">
             {/* Canvas surface — coords 0-100% match the presentation content area exactly */}
             {/* biome-ignore lint/a11y/noStaticElementInteractions: drop surface requires drag events. */}
             {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: drop surface requires drag events. */}
             <div
-              className={`@container absolute inset-0 bg-white dark:bg-neutral-900 ${
+              className={`@container absolute inset-0 bg-editor-surface ${
                 dragOverCanvas ? "ring-2 ring-primary ring-inset" : ""
               }`}
               onDragLeave={handleCanvasDragLeave}
@@ -1067,7 +1131,9 @@ export function LayoutCanvas({
                   // biome-ignore lint/a11y/noNoninteractiveElementInteractions: this container intentionally handles drag initiation.
                   <div
                     className={`group absolute cursor-grab overflow-visible rounded-md active:cursor-grabbing ${
-                      box.id === selectedBoxId ? "ring-2 ring-primary/80" : ""
+                      box.id === selectedBoxId
+                        ? "ring-2 ring-primary/80"
+                        : "hover:ring-2 hover:ring-primary/80"
                     } ${
                       isOrphaned
                         ? "border border-amber-400/70 bg-amber-50/80 dark:bg-amber-950/30"
@@ -1082,31 +1148,46 @@ export function LayoutCanvas({
                       height: `${box.h}%`,
                     }}
                   >
-                    <button
-                      aria-label="Remove markdown block"
-                      className="absolute top-1 right-1 z-20 rounded-sm bg-background/90 p-0.5 text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100"
-                      data-nodrag
-                      onClick={() => removeBox(box.id)}
-                      type="button"
-                    >
-                      <X size={11} />
-                    </button>
                     {!(
                       isOrphaned ||
                       isSeparator ||
                       isComponent ||
                       isDecorative
                     ) && (
-                      <button
-                        aria-label="Cycle text style"
-                        className="absolute top-1 left-1 z-20 rounded-sm bg-background/90 px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground opacity-0 transition hover:text-foreground group-hover:opacity-100"
+                      <span
+                        className={`${BOX_CONTROL_REVEAL_CLASSES} absolute left-1/2 -translate-x-1/2 ${getFloatingControlPosition(box.y)}`}
                         data-nodrag
-                        onClick={() => cycleBoxTextStyle(box.id)}
-                        type="button"
                       >
-                        {getTextStyleLabel(textStyle)}
-                      </button>
+                        <span
+                          className={`${BOX_CONTROL_BACKING_CLASSES} shadow-md`}
+                        >
+                          <Button
+                            aria-label={`Text style: ${getTextStyleLabel(textStyle)}. Click to change.`}
+                            className="text-muted-foreground"
+                            onClick={() => cycleBoxTextStyle(box.id)}
+                            size="xs"
+                            title="Change text style"
+                            variant="outline"
+                          >
+                            {getTextStyleLabel(textStyle)}
+                          </Button>
+                        </span>
+                      </span>
                     )}
+                    <span
+                      className={`${BOX_CONTROL_REVEAL_CLASSES} ${BOX_CONTROL_BACKING_CLASSES} absolute top-1.5 right-1.5 shadow-sm`}
+                      data-nodrag
+                    >
+                      <Button
+                        aria-label="Remove from slide"
+                        onClick={() => removeBox(box.id)}
+                        size="icon-xs"
+                        title="Remove from slide"
+                        variant="destructive"
+                      >
+                        <XIcon />
+                      </Button>
+                    </span>
 
                     <div className="relative z-10 h-full overflow-hidden p-2.5">
                       {isOrphaned && (
@@ -1149,13 +1230,7 @@ export function LayoutCanvas({
                           className={`h-full w-full overflow-hidden ${CORNER_RADIUS_CLASSES[box.cornerRadius ?? DEFAULT_CORNER_RADIUS]}`}
                         >
                           {box.imageUrl ? (
-                            // biome-ignore lint/performance/noImgElement: user-provided external URLs require img tag
-                            // biome-ignore lint/correctness/useImageSize: dimensions are controlled via CSS for user-provided URLs
-                            <img
-                              alt=""
-                              className="h-full w-full object-cover"
-                              src={box.imageUrl}
-                            />
+                            <CanvasImage box={box} />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center rounded border border-muted-foreground/40 border-dashed text-[10px] text-muted-foreground">
                               No URL set
@@ -1283,7 +1358,7 @@ export function LayoutCanvas({
                     {(["nw", "ne", "sw", "se"] as ResizeEdge[]).map((edge) => (
                       <button
                         aria-label={`Resize ${edge}`}
-                        className={`absolute z-10 h-2.5 w-2.5 rounded-sm border-2 border-blue-500 bg-white opacity-0 transition-opacity group-hover:opacity-100 dark:bg-neutral-700 ${getCornerResizeClass(
+                        className={`absolute z-30 h-2.5 w-2.5 rounded-sm border-2 border-blue-500 bg-white opacity-0 transition-opacity group-hover:opacity-100 dark:bg-neutral-700 ${getCornerResizeClass(
                           edge
                         )}`}
                         data-nodrag
@@ -1296,7 +1371,7 @@ export function LayoutCanvas({
                     {(["n", "s", "e", "w"] as ResizeEdge[]).map((edge) => (
                       <button
                         aria-label={`Resize ${edge}`}
-                        className={`absolute z-10 opacity-0 transition-opacity group-hover:opacity-100 ${getEdgeResizeClass(
+                        className={`absolute z-30 opacity-0 transition-opacity group-hover:opacity-100 ${getEdgeResizeClass(
                           edge
                         )}`}
                         data-nodrag

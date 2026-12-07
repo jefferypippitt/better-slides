@@ -21,6 +21,11 @@ export interface WidgetsPanelControls {
   onAdd: (componentName: string) => void;
   /** Opens the file picker to upload another TSX widget. */
   onUpload: () => void;
+  /**
+   * Open the Widgets panel when the sidebar appears, e.g. after "Go to slide
+   * & upload" on a missing widget in the Preview tab.
+   */
+  openOnMount?: boolean;
   /** A widget file is uploading. */
   uploading?: boolean;
   /** Uploaded widget names, one per widget. */

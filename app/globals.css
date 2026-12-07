@@ -69,6 +69,9 @@
   --shadow-offset-y: 0.125rem;
   --letter-spacing: 0em;
   --auth-card-height: 36rem;
+  /* Editor and slide-preview surface: one tint lighter than --background. */
+  --editor-surface: oklch(0.985 0 0);
+  --editor-surface-active: oklch(0.95 0 0);
 }
 
 .dark {
@@ -131,9 +134,12 @@
   --shadow-offset-y: 0.125rem;
   --letter-spacing: 0em;
   --spacing: 0.25rem;
+  --editor-surface: oklch(0.2 0.0041 106.8174);
+  --editor-surface-active: oklch(0.23 0.0041 106.8174);
 }
 
 @theme inline {
+  --color-editor-surface: var(--editor-surface);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -235,6 +241,30 @@
   li:not(:where(.not-typeset *, [data-not-typeset] *, [data-slot] *)) {
     margin-block-start: calc(var(--typeset-flow) * 0.5);
   }
+  /* Typeset tints code with --muted, which matches the background in dark
+     mode. Inline code tints from the text colour instead, so it shows on any
+     theme or custom text colour; code blocks use the slide code palette that
+     the hljs token colours (components/slides/styles.css) are tuned for. */
+  .typeset-slide :not(pre)
+    > code:not(:where(.not-typeset *, [data-not-typeset] *, [data-slot] *)) {
+    color: inherit;
+    background-color: color-mix(in oklab, currentColor 12%, transparent);
+  }
+  .typeset-slide
+    pre:not(:where(.not-typeset *, [data-not-typeset] *, [data-slot] *)) {
+    color: var(--slide-code-text);
+    background-color: var(--slide-code-bg);
+    border: 1px solid var(--slide-code-border);
+  }
+
+  /* Typeset's see-through yellow turns muddy on a dark background, so dark
+     mode gets a solid yellow with white text instead. */
+  .dark .typeset
+    mark:not(:where(.not-typeset *, [data-not-typeset] *, [data-slot] *)) {
+    color: oklch(1 0 0);
+    background-color: oklch(0.62 0.14 88);
+  }
+
   .typeset-slide
     :where(ul, ol)
     > li:first-child:not(
