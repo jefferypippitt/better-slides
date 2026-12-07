@@ -163,7 +163,6 @@ function buildEmptyEditorHint(today: Date): string {
 title: My Deck
 description: One line about what this deck covers.
 date: ${toIsoDate(today)}
-# Slides skip everything between these lines.
 ---
 
 # My Deck
