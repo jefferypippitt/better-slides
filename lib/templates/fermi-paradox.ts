@@ -1,8 +1,8 @@
 /** The Fermi paradox: a short article that uses every markdown element. */
 export const FERMI_PARADOX_MDX = `---
 title: The Fermi Paradox
-# Slides skip everything between these lines. Keep notes to yourself here.
-# Size an image by adding |400 (pixels) or |60% to its alt text: ![Dish|60%](url)
+description: Why we haven't heard from anyone out there.
+date: 2026-12-07
 ---
 
 # The Fermi Paradox
