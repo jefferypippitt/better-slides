@@ -65,12 +65,12 @@ export default function HeroSlide() {
               <div className="mt-3 flex flex-col gap-3 sm:flex-row">
                 <Link href="/sign-up">
                   <Button className="gap-2 font-medium" size="lg">
-                    Get started <ArrowRightIcon size={15} />
+                    Get Started <ArrowRightIcon size={15} />
                   </Button>
                 </Link>
                 <Link href="/sign-in">
                   <Button className="font-medium" size="lg" variant="outline">
-                    Sign in
+                    Sign In
                   </Button>
                 </Link>
               </div>

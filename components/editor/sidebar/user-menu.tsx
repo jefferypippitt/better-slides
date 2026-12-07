@@ -72,7 +72,7 @@ export function UserMenu({
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={onDeleteAccount} variant="destructive">
-            Delete account
+            Delete Account
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -83,7 +83,7 @@ export function UserMenu({
           variant="destructive"
         >
           <SignOut />
-          {signingOut ? "Signing out…" : "Sign out"}
+          {signingOut ? "Signing Out…" : "Sign Out"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

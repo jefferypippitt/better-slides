@@ -220,7 +220,7 @@ function ResetAllSlidesButton({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={onReset} variant="destructive">
-            Reset all
+            Reset All
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -429,12 +429,12 @@ export function WriteLayoutPane({
           <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground text-sm">
             {unplacedSectionCount > 0 && (
               <Button onClick={onAddUnplacedSections} size="sm">
-                Create slides from markdown
+                Create Slides from Markdown
                 <Plus data-icon="inline-end" />
               </Button>
             )}
             <Button onClick={onAddSlide} size="sm" variant="outline">
-              Add a blank slide
+              Add a Blank Slide
               <Plus data-icon="inline-end" />
             </Button>
           </div>

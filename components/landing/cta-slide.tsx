@@ -26,7 +26,7 @@ export default function CtaSlide() {
           </Link>
           <Link href="/sign-in">
             <Button size="lg" variant="outline">
-              Sign in
+              Sign In
             </Button>
           </Link>
         </div>

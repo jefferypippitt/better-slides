@@ -394,7 +394,7 @@ export function DeckSidebarDialogs({
                 onImageDialogOpenChange(false);
               }}
             >
-              Add image
+              Add Image
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -453,7 +453,7 @@ export function DeckSidebarDialogs({
                 onYoutubeDialogOpenChange(false);
               }}
             >
-              Add video
+              Add Video
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -511,7 +511,7 @@ export function DeckSidebarDialogs({
                 onTwitterDialogOpenChange(false);
               }}
             >
-              Add post
+              Add Post
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -564,7 +564,7 @@ export function DeckSidebarDialogs({
                 onTextDialogOpenChange(false);
               }}
             >
-              Add text
+              Add Text
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -696,7 +696,7 @@ export function DeckSidebarDialogs({
                 onShapeDialogOpenChange(false);
               }}
             >
-              Add shape
+              Add Shape
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -751,7 +751,7 @@ export function DeckSidebarDialogs({
                 onUrlQrDialogOpenChange(false);
               }}
             >
-              Add QR code
+              Add QR Code
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -781,7 +781,7 @@ export function DeckSidebarDialogs({
               }}
               variant="destructive"
             >
-              {deletingAllDecks ? "Deleting..." : "Delete all"}
+              {deletingAllDecks ? "Deleting..." : "Delete All"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -834,7 +834,7 @@ export function DeckSidebarDialogs({
               onClick={handleDeleteAccount}
               variant="destructive"
             >
-              {deletingAccount ? "Deleting..." : "Delete account"}
+              {deletingAccount ? "Deleting..." : "Delete Account"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

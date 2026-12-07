@@ -25,7 +25,7 @@ export default function AppError({ error, reset }: ErrorProps) {
         </p>
       ) : null}
       <Button onClick={reset} variant="outline">
-        Try again
+        Try Again
       </Button>
     </div>
   );

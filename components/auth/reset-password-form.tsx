@@ -118,7 +118,7 @@ export function ResetPasswordForm() {
       )}
 
       <Button className="w-full" disabled={loading} type="submit">
-        {loading ? "Saving…" : "Set new password"}
+        {loading ? "Saving…" : "Set New Password"}
       </Button>
     </form>
   );

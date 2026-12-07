@@ -17,7 +17,7 @@ export default function LegalLayout({
               size={12}
               weight="bold"
             />
-            BACK
+            Back
           </Link>
         </Button>
       </div>

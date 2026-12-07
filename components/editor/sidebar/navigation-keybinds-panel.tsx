@@ -28,7 +28,7 @@ function KeybindRow({ label, onClick, value }: KeybindRowProps) {
     >
       <span className="min-w-0">
         <span className="block text-[10px] text-muted-foreground">{label}</span>
-        <span className="block truncate font-medium text-xs">Set key</span>
+        <span className="block truncate font-medium text-xs">Set Key</span>
       </span>
       <Kbd>{formatNavigationKeyLabel(value)}</Kbd>
     </button>

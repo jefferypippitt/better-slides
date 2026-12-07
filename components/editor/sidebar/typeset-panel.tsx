@@ -425,7 +425,7 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
           title="Default typography on every slide"
           variant="ghost"
         >
-          Reset all
+          Reset All
           <ArrowCounterClockwiseIcon data-icon="inline-end" />
         </Button>
       </div>

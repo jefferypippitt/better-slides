@@ -156,7 +156,7 @@ export function LayoutToolbar({
           size="sm"
           variant="ghost"
         >
-          Bring forward
+          Bring Forward
           <ArrowLineUpIcon data-icon="inline-end" />
         </Button>
         <Button
@@ -165,7 +165,7 @@ export function LayoutToolbar({
           size="sm"
           variant="ghost"
         >
-          Send backward
+          Send Backward
           <ArrowLineDownIcon data-icon="inline-end" />
         </Button>
         {cornerRadius && (

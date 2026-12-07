@@ -24,7 +24,7 @@ export default function GlobalError({ error, reset }: ErrorProps) {
             onClick={() => reset()}
             type="button"
           >
-            Try again
+            Try Again
           </button>
         </main>
       </body>

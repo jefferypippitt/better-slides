@@ -253,7 +253,7 @@ export function SignUpForm() {
       )}
 
       <Button className="w-full" disabled={loading} type="submit">
-        {loading ? "Creating account…" : "Create account"}
+        {loading ? "Creating Account…" : "Create Account"}
       </Button>
     </form>
   );

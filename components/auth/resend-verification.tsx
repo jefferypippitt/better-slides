@@ -93,7 +93,7 @@ export function ResendVerification() {
           type="submit"
           variant="outline"
         >
-          {status === "sending" ? "Sending…" : "Resend verification email"}
+          {status === "sending" ? "Sending…" : "Resend Verification Email"}
         </Button>
       </form>
     </div>

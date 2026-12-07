@@ -79,7 +79,7 @@ export function ForgotPasswordForm() {
       </div>
 
       <Button className="w-full" disabled={loading} type="submit">
-        {loading ? "Sending…" : "Send reset link"}
+        {loading ? "Sending…" : "Send Reset Link"}
       </Button>
     </form>
   );

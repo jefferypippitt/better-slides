@@ -228,7 +228,7 @@ export function SignInForm() {
       )}
 
       <Button className="w-full" disabled={loading} type="submit">
-        {loading ? "Signing in…" : "Sign in"}
+        {loading ? "Signing In…" : "Sign In"}
       </Button>
     </form>
   );
