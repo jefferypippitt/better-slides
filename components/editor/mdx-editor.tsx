@@ -9,6 +9,7 @@ import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
+import { useMemo } from "react";
 
 interface ModeColors {
   activeLineGutter: string;
@@ -139,16 +140,45 @@ const lightExtensions = [
   createModeOverrides(LIGHT_COLORS, false),
 ];
 
+const LONG_DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+};
+
+/** YYYY-MM-DD in local time (toISOString would use UTC). */
+function toIsoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /**
- * Shown only while the deck is empty, never saved: how markdown turns into
- * slides, and where the ready-made decks are.
+ * Shown only while the deck is empty, never saved. Laid out like the Blog
+ * template (front matter, title, date) so an empty deck shows the shape of
+ * one, how markdown turns into slides, and where the ready-made decks are.
  */
-const EMPTY_EDITOR_HINT = `# Your first slide
+function buildEmptyEditorHint(today: Date): string {
+  return `---
+title: My Deck
+description: One line about what this deck covers.
+date: ${toIsoDate(today)}
+# Slides skip everything between these lines.
+---
 
-Each heading (# to ####) starts a new slide.
-Write a few, then open Layout to arrange them.
+# My Deck
 
-Not sure where to start? Open Templates in the sidebar.`;
+One line about what this deck covers.
+
+*${today.toLocaleDateString("en-US", LONG_DATE_FORMAT)}*
+
+Start typing to replace this. Each heading (# to ####) starts a new slide.
+
+## Next slide
+
+- Write a few slides, then open **Layout** to arrange them.
+- Not sure where to start? Open **Templates** in the sidebar.`;
+}
 
 interface MdxEditorProps {
   onChange: (value: string) => void;
@@ -158,6 +188,8 @@ interface MdxEditorProps {
 export function MdxEditor({ value, onChange }: MdxEditorProps) {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === "light";
+  // Today's date, fixed for as long as the editor is open.
+  const emptyEditorHint = useMemo(() => buildEmptyEditorHint(new Date()), []);
 
   return (
     <CodeMirror
@@ -172,7 +204,7 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
       extensions={isLight ? lightExtensions : darkExtensions}
       height="100%"
       onChange={onChange}
-      placeholder={EMPTY_EDITOR_HINT}
+      placeholder={emptyEditorHint}
       theme={isLight ? "light" : oneDark}
       value={value}
     />
