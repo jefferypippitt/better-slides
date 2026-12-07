@@ -2,10 +2,15 @@
 
 import { markdown } from "@codemirror/lang-markdown";
 import { yamlFrontmatter, yamlLanguage } from "@codemirror/lang-yaml";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { type Extension, Prec } from "@codemirror/state";
+import {
+  ensureSyntaxTree,
+  HighlightStyle,
+  syntaxHighlighting,
+  syntaxTree,
+} from "@codemirror/language";
+import { EditorState, type Extension, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
+import { highlightTree, tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";
@@ -97,7 +102,11 @@ function frontmatterHighlightStyle(c: VercelColors): HighlightStyle {
 
 // Backgrounds come from --editor-surface in globals.css (one tint lighter than
 // the app's --background), shared with the slide previews.
-function createModeTheme(c: VercelColors, dark: boolean): Extension {
+function createModeTheme(
+  c: VercelColors,
+  dark: boolean,
+  highlighters: readonly HighlightStyle[]
+): Extension {
   return Prec.highest([
     EditorView.theme(
       {
@@ -118,12 +127,12 @@ function createModeTheme(c: VercelColors, dark: boolean): Extension {
           backgroundColor: "var(--editor-surface-active)",
           color: c.text,
         },
-        ".cm-placeholder": { color: c.muted },
+        // The hint is highlighted like real content, faded so it reads as a hint.
+        ".cm-placeholder": { color: c.text, opacity: "0.6" },
       },
       { dark }
     ),
-    syntaxHighlighting(frontmatterHighlightStyle(c)),
-    syntaxHighlighting(markdownHighlightStyle(c)),
+    ...highlighters.map((style) => syntaxHighlighting(style)),
   ]);
 }
 
@@ -131,17 +140,64 @@ function createModeTheme(c: VercelColors, dark: boolean): Extension {
 // fences highlight the same way instead of as a rule + setext heading.
 const markdownWithFrontmatter = yamlFrontmatter({ content: markdown() });
 
+// One instance per mode: the editor mounts their CSS classes, and the
+// placeholder reuses the same classes.
+const DARK_HIGHLIGHTERS = [
+  frontmatterHighlightStyle(VERCEL_DARK),
+  markdownHighlightStyle(VERCEL_DARK),
+] as const;
+const LIGHT_HIGHLIGHTERS = [
+  frontmatterHighlightStyle(VERCEL_LIGHT),
+  markdownHighlightStyle(VERCEL_LIGHT),
+] as const;
+
 // Long lines wrap at the editor edge instead of running off to the right.
 const darkExtensions = [
   markdownWithFrontmatter,
   EditorView.lineWrapping,
-  createModeTheme(VERCEL_DARK, true),
+  createModeTheme(VERCEL_DARK, true, DARK_HIGHLIGHTERS),
 ];
 const lightExtensions = [
   markdownWithFrontmatter,
   EditorView.lineWrapping,
-  createModeTheme(VERCEL_LIGHT, false),
+  createModeTheme(VERCEL_LIGHT, false, LIGHT_HIGHLIGHTERS),
 ];
+
+const HINT_PARSE_TIMEOUT_MS = 50;
+
+/**
+ * Markdown as a DOM element coloured by the editor's own highlighters, so
+ * the placeholder looks like the content it stands in for. CodeMirror draws
+ * a plain-string placeholder without any highlighting.
+ */
+function renderHighlightedHint(
+  text: string,
+  highlighters: readonly HighlightStyle[]
+): HTMLElement {
+  const state = EditorState.create({
+    doc: text,
+    extensions: [markdownWithFrontmatter],
+  });
+  const tree =
+    ensureSyntaxTree(state, text.length, HINT_PARSE_TIMEOUT_MS) ??
+    syntaxTree(state);
+  const root = document.createElement("span");
+  let pos = 0;
+  highlightTree(tree, highlighters, (from, to, classes) => {
+    if (from > pos) {
+      root.append(text.slice(pos, from));
+    }
+    const span = document.createElement("span");
+    span.className = classes;
+    span.textContent = text.slice(from, to);
+    root.append(span);
+    pos = to;
+  });
+  if (pos < text.length) {
+    root.append(text.slice(pos));
+  }
+  return root;
+}
 
 /** YYYY-MM-DD in local time (toISOString would use UTC). */
 function toIsoDate(date: Date): string {
@@ -176,7 +232,18 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === "light";
   // Today's date, fixed for as long as the editor is open.
-  const emptyEditorHint = useMemo(() => buildEmptyEditorHint(new Date()), []);
+  const emptyEditorHintText = useMemo(
+    () => buildEmptyEditorHint(new Date()),
+    []
+  );
+  const emptyEditorHint = useMemo(
+    () =>
+      renderHighlightedHint(
+        emptyEditorHintText,
+        isLight ? LIGHT_HIGHLIGHTERS : DARK_HIGHLIGHTERS
+      ),
+    [emptyEditorHintText, isLight]
+  );
 
   return (
     <CodeMirror
