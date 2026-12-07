@@ -252,8 +252,8 @@ function toIsoDate(date: Date): string {
 
 /**
  * Shown only while the deck is empty, never saved: front matter with today's
- * date, then the first slide's heading and description. No line repeats
- * another's words.
+ * date, the first slide's heading and description, then where to start.
+ * No line repeats another's words.
  */
 function buildEmptyEditorHint(today: Date): string {
   return `---
@@ -264,7 +264,9 @@ date: ${toIsoDate(today)}
 
 # My Deck
 
-A short description.`;
+A short description.
+
+Start typing, or pick a prebuilt deck from Templates in the sidebar.`;
 }
 
 interface MdxEditorProps {
