@@ -1,13 +1,11 @@
 "use client";
 
-import { CaretUpDown, SignOut } from "@phosphor-icons/react";
+import { CaretUpDown, SignOut, Trash } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -51,37 +49,21 @@ export function UserMenu({
           <CaretUpDown />
         </Button>
       </DropdownMenuTrigger>
+      {/* Opens beside the sidebar like the Typeset menus, bottom edges
+          aligned since the button sits at the bottom. The button already
+          shows the name and email, so the menu doesn't repeat them. */}
       <DropdownMenuContent
         align="end"
-        className="w-56"
-        side="top"
-        sideOffset={4}
+        className="w-auto min-w-48"
+        side="right"
+        sideOffset={10}
       >
-        <DropdownMenuLabel className="p-0 font-normal">
-          <div className="px-1 py-1.5 text-left text-sm">
-            <div className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">{userName}</span>
-              {userEmail && (
-                <span className="truncate text-muted-foreground text-xs">
-                  {userEmail}
-                </span>
-              )}
-            </div>
-          </div>
-        </DropdownMenuLabel>
+        <DropdownMenuItem onClick={onDeleteAccount} variant="destructive">
+          <Trash />
+          Delete Account
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={onDeleteAccount} variant="destructive">
-            Delete Account
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="text-destructive! *:text-destructive!"
-          disabled={signingOut}
-          onClick={onSignOut}
-          variant="destructive"
-        >
+        <DropdownMenuItem disabled={signingOut} onClick={onSignOut}>
           <SignOut />
           {signingOut ? "Signing Out…" : "Sign Out"}
         </DropdownMenuItem>
