@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRightIcon, SignOutIcon } from "@phosphor-icons/react";
+import { CaretUpDownIcon, SignOutIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -145,10 +145,7 @@ export function AccountMenu({
             </ItemContent>
             <ItemActions>
               <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-                <CaretRightIcon
-                  className={`transition-transform ${open ? "rotate-180" : ""}`}
-                  size={12}
-                />
+                <CaretUpDownIcon size={12} />
               </span>
             </ItemActions>
           </button>
