@@ -3,6 +3,10 @@
 import { CaretRightIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import {
+  AccountMenu,
+  useAccountActions,
+} from "@/components/editor/sidebar/account-menu";
+import {
   DECK_SETTINGS_PANEL_ID,
   DeckSettingsPanel,
 } from "@/components/editor/sidebar/deck-settings-panel";
@@ -37,7 +41,6 @@ import {
   TypesetPanel,
   type TypesetPanelControls,
 } from "@/components/editor/sidebar/typeset-panel";
-import { UserMenu } from "@/components/editor/sidebar/user-menu";
 import {
   WIDGETS_PANEL_ID,
   WidgetsPanel,
@@ -52,7 +55,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { authClient, signOut as authSignOut } from "@/lib/auth-client";
 import { DECK_LIMIT_MESSAGE, MAX_DECKS_PER_USER } from "@/lib/deck-limits";
 import type { CanvasBox, Deck } from "@/lib/decks";
 import {
@@ -396,12 +398,7 @@ export function DeckSidebar({
   const [shapeColor, setShapeColor] = useState("#84cc16");
   const [urlQrDialogOpen, setUrlQrDialogOpen] = useState(false);
   const [urlQrValue, setUrlQrValue] = useState("");
-  const [signingOut, setSigningOut] = useState(false);
-  const [deleteAccountDialogOpen, setDeleteAccountDialogOpen] = useState(false);
-  const [deletingAccount, setDeletingAccount] = useState(false);
-  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(
-    null
-  );
+  const account = useAccountActions();
   const [navigationKeybinds, setNavigationKeybinds] =
     useState<NavigationKeybinds>(DEFAULT_NAVIGATION_KEYBINDS);
   const [openPanel, setOpenPanel] = useState<SidebarPanel | null>(() =>
@@ -418,23 +415,6 @@ export function DeckSidebar({
   const [keybindDialogError, setKeybindDialogError] = useState<string | null>(
     null
   );
-  const [sessionUser, setSessionUser] = useState<{
-    email?: string;
-    name?: string;
-    image?: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    authClient
-      .getSession()
-      .then((result) => {
-        setSessionUser(result.data?.user ?? null);
-      })
-      .catch(() => {
-        setSessionUser(null);
-      });
-  }, []);
-
   useEffect(() => {
     setNavigationKeybinds(loadNavigationKeybinds());
   }, []);
@@ -536,42 +516,6 @@ export function DeckSidebar({
     setKeybindDialogTarget(null);
     setPendingKeybindValue(null);
     setKeybindDialogError(null);
-  }
-
-  async function handleSignOut() {
-    if (signingOut) {
-      return;
-    }
-    setSigningOut(true);
-    try {
-      await authSignOut();
-      window.location.href = "/sign-in";
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
-  async function handleDeleteAccount() {
-    if (deletingAccount) {
-      return;
-    }
-    setDeletingAccount(true);
-    setDeleteAccountError(null);
-
-    try {
-      const result = await authClient.deleteUser();
-      if (result.error) {
-        setDeleteAccountError(
-          result.error.message || "Unable to delete account."
-        );
-        return;
-      }
-      window.location.href = "/sign-in";
-    } catch {
-      setDeleteAccountError("Unable to delete account.");
-    } finally {
-      setDeletingAccount(false);
-    }
   }
 
   async function handleDeleteAllDecks() {
@@ -749,14 +693,14 @@ export function DeckSidebar({
             )}
           </div>
           <div className="-mx-2 mt-2 border-t pt-2">
-            <UserMenu
-              onDeleteAccount={() => {
-                setDeleteAccountDialogOpen(true);
-              }}
-              onSignOut={handleSignOut}
-              sessionUser={sessionUser}
-              signingOut={signingOut}
-            />
+            <div className="px-2">
+              <AccountMenu
+                onDeleteAccount={() => account.onDeleteDialogOpenChange(true)}
+                onSignOut={account.signOut}
+                sessionUser={account.sessionUser}
+                signingOut={account.signingOut}
+              />
+            </div>
           </div>
         </div>
       </aside>
@@ -857,15 +801,15 @@ export function DeckSidebar({
       <DeckSidebarDialogs
         canSavePendingKeybind={canSavePendingKeybind}
         decksLength={decks.length}
-        deleteAccountDialogOpen={deleteAccountDialogOpen}
-        deleteAccountError={deleteAccountError}
+        deleteAccountDialogOpen={account.deleteDialogOpen}
+        deleteAccountError={account.deleteError}
         deleteAllDecksDialogOpen={deleteAllDecksDialogOpen}
         deleteTarget={deleteTarget}
-        deletingAccount={deletingAccount}
+        deletingAccount={account.deleting}
         deletingAllDecks={deletingAllDecks}
         emojiDialogOpen={emojiDialogOpen}
         formatNavigationKeyLabel={formatNavigationKeyLabel}
-        handleDeleteAccount={handleDeleteAccount}
+        handleDeleteAccount={account.deleteAccount}
         handleDeleteAllDecks={handleDeleteAllDecks}
         imageDialogOpen={imageDialogOpen}
         imageUrlValue={imageUrlValue}
@@ -875,12 +819,7 @@ export function DeckSidebar({
         navigationNextKey={navigationKeybinds.nextKey}
         navigationPrevKey={navigationKeybinds.prevKey}
         onAddElement={(element) => onAddElement?.(element)}
-        onDeleteAccountDialogOpenChange={(open) => {
-          setDeleteAccountDialogOpen(open);
-          if (!open) {
-            setDeleteAccountError(null);
-          }
-        }}
+        onDeleteAccountDialogOpenChange={account.onDeleteDialogOpenChange}
         onDeleteAllDecksDialogOpenChange={setDeleteAllDecksDialogOpen}
         onDeleteDeck={() => {
           if (deleteTarget) {
