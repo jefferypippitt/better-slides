@@ -1,125 +1,129 @@
 "use client";
 
 import { markdown } from "@codemirror/lang-markdown";
-import { yamlFrontmatter } from "@codemirror/lang-yaml";
+import { yamlFrontmatter, yamlLanguage } from "@codemirror/lang-yaml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { type Extension, Prec } from "@codemirror/state";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";
 
-interface ModeColors {
-  activeLineGutter: string;
-  background: string;
-  frontmatterFence: string;
+/**
+ * Colours from the Vercel VS Code theme
+ * (github.com/aurorascharff/vercel-vscode-docs-theme), mapped onto
+ * CodeMirror's markdown, YAML and HTML tags.
+ */
+interface VercelColors {
+  /** Purple: headings and HTML attribute names. */
+  accent: string;
+  /** Blue: inline and fenced code, and code-block languages. */
+  code: string;
+  cursor: string;
+  /** Green: links, URLs, front-matter values and HTML tags. */
+  green: string;
+  /** Grey: markdown marks (#, **, -, `), `---` fences, quotes, comments. */
+  muted: string;
+  /** Pink: bold text and front-matter keys. */
+  pink: string;
+  selection: string;
   text: string;
 }
 
+const VERCEL_DARK: VercelColors = {
+  text: "#eeeeee",
+  muted: "#a0a0a0",
+  accent: "#c473fc",
+  pink: "#ff4d8d",
+  green: "#00c45c",
+  code: "#47a8ff",
+  cursor: "#eeeeee",
+  selection: "#1f3e70",
+};
+
+// Vercel Light's pink (#d6336c) and blue (#0070f3) are tuned for pure white;
+// these are a shade deeper so they still reach 4.5:1 on --editor-surface.
+const VERCEL_LIGHT: VercelColors = {
+  text: "#171717",
+  muted: "#6b7280",
+  accent: "#7c3aed",
+  pink: "#d02f66",
+  green: "#067a3d",
+  code: "#006be8",
+  cursor: "#171717",
+  selection: "#d1e5ff",
+};
+
+function markdownHighlightStyle(c: VercelColors): HighlightStyle {
+  return HighlightStyle.define([
+    { tag: t.heading, color: c.accent, fontWeight: "bold" },
+    { tag: t.strong, color: c.pink, fontWeight: "bold" },
+    { tag: t.emphasis, fontStyle: "italic" },
+    { tag: t.strikethrough, textDecoration: "line-through" },
+    { tag: [t.link, t.string], color: c.green },
+    { tag: t.url, color: c.green, textDecoration: "underline" },
+    { tag: [t.monospace, t.labelName], color: c.code },
+    { tag: t.quote, color: c.muted, fontStyle: "italic" },
+    { tag: [t.tagName, t.angleBracket, t.attributeValue], color: c.green },
+    { tag: t.attributeName, color: c.accent },
+    { tag: t.invalid, color: "#ff0000" },
+    // Last, so marks inside headings, bold text and links stay grey.
+    {
+      tag: [
+        t.processingInstruction,
+        t.contentSeparator,
+        t.meta,
+        t.comment,
+        t.separator,
+      ],
+      color: c.muted,
+    },
+  ]);
+}
+
+// Front matter only: YAML values are tagged `content`, the same tag as
+// markdown paragraphs, so they are coloured inside the YAML block alone.
+function frontmatterHighlightStyle(c: VercelColors): HighlightStyle {
+  return HighlightStyle.define(
+    [
+      { tag: t.definition(t.propertyName), color: c.pink },
+      { tag: [t.content, t.string], color: c.green },
+      { tag: [t.separator, t.meta, t.lineComment], color: c.muted },
+    ],
+    { scope: yamlLanguage }
+  );
+}
+
 // Backgrounds come from --editor-surface in globals.css (one tint lighter than
-// the app's --background), shared with the slide previews. Fences use
-// oneDark's green ("sage") to match other markdown marks.
-const DARK_COLORS: ModeColors = {
-  background: "var(--editor-surface)",
-  activeLineGutter: "var(--editor-surface-active)",
-  frontmatterFence: "#98c379",
-  text: "#abb2bf",
-};
-
-const LIGHT_COLORS: ModeColors = {
-  background: "var(--editor-surface)",
-  activeLineGutter: "var(--editor-surface-active)",
-  frontmatterFence: "#3d7d2c",
-  text: "#2a2f37",
-};
-
-// oneDark's syntax colours, deepened to read on a light background
-// (each at least 4.5:1 against LIGHT_COLORS.background).
-const oneLight = {
-  peach: "#c2414b", // oneDark coral #e06c75
-  green: "#3d7d2c", // oneDark sage #98c379
-  amber: "#a65a12", // oneDark whiskey #d19a66
-  gold: "#8a6400", // oneDark chalky #e5c07b
-  blue: "#2c69c7", // oneDark malibu #61afef
-  violet: "#9333b0", // oneDark violet #c678dd
-  cyan: "#0b7285", // oneDark cyan #56b6c2
-  stone: "#6b7280", // oneDark stone #7d8799
-  invalid: "#d10000",
-};
-
-// Same tag-to-colour mapping as oneDark's highlight style.
-const oneLightHighlightStyle = HighlightStyle.define([
-  { tag: t.keyword, color: oneLight.violet },
-  {
-    tag: [t.name, t.deleted, t.character, t.propertyName, t.macroName],
-    color: oneLight.peach,
-  },
-  { tag: [t.function(t.variableName), t.labelName], color: oneLight.blue },
-  {
-    tag: [t.color, t.constant(t.name), t.standard(t.name)],
-    color: oneLight.amber,
-  },
-  { tag: [t.definition(t.name), t.separator], color: LIGHT_COLORS.text },
-  {
-    tag: [
-      t.typeName,
-      t.className,
-      t.number,
-      t.changed,
-      t.annotation,
-      t.modifier,
-      t.self,
-      t.namespace,
-    ],
-    color: oneLight.gold,
-  },
-  {
-    tag: [
-      t.operator,
-      t.operatorKeyword,
-      t.url,
-      t.escape,
-      t.regexp,
-      t.link,
-      t.special(t.string),
-    ],
-    color: oneLight.cyan,
-  },
-  { tag: [t.meta, t.comment], color: oneLight.stone },
-  { tag: t.strong, fontWeight: "bold" },
-  { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strikethrough, textDecoration: "line-through" },
-  { tag: t.link, color: oneLight.stone, textDecoration: "underline" },
-  { tag: t.heading, fontWeight: "bold", color: oneLight.peach },
-  { tag: [t.atom, t.bool, t.special(t.variableName)], color: oneLight.amber },
-  {
-    tag: [t.processingInstruction, t.string, t.inserted],
-    color: oneLight.green,
-  },
-  { tag: t.invalid, color: oneLight.invalid },
-]);
-
-// Mono font, background and green frontmatter `---` fences, layered over the
-// base theme for each mode.
-function createModeOverrides(colors: ModeColors, dark: boolean): Extension {
+// the app's --background), shared with the slide previews.
+function createModeTheme(c: VercelColors, dark: boolean): Extension {
   return Prec.highest([
     EditorView.theme(
       {
-        "&": { backgroundColor: colors.background, color: colors.text },
+        "&": { backgroundColor: "var(--editor-surface)", color: c.text },
         ".cm-scroller": { fontFamily: "var(--font-mono)" },
+        ".cm-content": { caretColor: c.cursor },
+        ".cm-cursor, .cm-dropCursor": { borderLeftColor: c.cursor },
+        "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+          { backgroundColor: c.selection },
+        ".cm-selectionMatch": { backgroundColor: `${c.selection}80` },
+        ".cm-activeLine": { backgroundColor: "transparent" },
         ".cm-gutters": {
-          backgroundColor: colors.background,
+          backgroundColor: "var(--editor-surface)",
+          color: "#a0a0a0",
           borderRight: "none",
         },
-        ".cm-activeLineGutter": { backgroundColor: colors.activeLineGutter },
+        ".cm-activeLineGutter": {
+          backgroundColor: "var(--editor-surface-active)",
+          color: c.text,
+        },
+        ".cm-placeholder": { color: c.muted },
       },
       { dark }
     ),
-    syntaxHighlighting(
-      HighlightStyle.define([{ tag: t.meta, color: colors.frontmatterFence }])
-    ),
+    syntaxHighlighting(frontmatterHighlightStyle(c)),
+    syntaxHighlighting(markdownHighlightStyle(c)),
   ]);
 }
 
@@ -131,13 +135,12 @@ const markdownWithFrontmatter = yamlFrontmatter({ content: markdown() });
 const darkExtensions = [
   markdownWithFrontmatter,
   EditorView.lineWrapping,
-  createModeOverrides(DARK_COLORS, true),
+  createModeTheme(VERCEL_DARK, true),
 ];
 const lightExtensions = [
   markdownWithFrontmatter,
   EditorView.lineWrapping,
-  syntaxHighlighting(oneLightHighlightStyle),
-  createModeOverrides(LIGHT_COLORS, false),
+  createModeTheme(VERCEL_LIGHT, false),
 ];
 
 /** YYYY-MM-DD in local time (toISOString would use UTC). */
@@ -189,7 +192,7 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
       height="100%"
       onChange={onChange}
       placeholder={emptyEditorHint}
-      theme={isLight ? "light" : oneDark}
+      theme="none"
       value={value}
     />
   );
