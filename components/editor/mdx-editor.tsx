@@ -251,20 +251,17 @@ function toIsoDate(date: Date): string {
 }
 
 /**
- * Shown only while the deck is empty, never saved: a title and a one-line
- * description, laid out like the Blog template, with today's date in the
- * front matter.
+ * Shown only while the deck is empty, never saved: front matter with today's
+ * date, then the first slide's heading. Nothing is said twice.
  */
 function buildEmptyEditorHint(today: Date): string {
   return `---
 title: My Deck
-description: One line about what this deck covers.
+description: What it covers.
 date: ${toIsoDate(today)}
 ---
 
-# My Deck
-
-One line about what this deck covers.`;
+# My Deck`;
 }
 
 interface MdxEditorProps {
