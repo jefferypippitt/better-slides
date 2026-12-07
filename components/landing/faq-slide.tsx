@@ -19,7 +19,7 @@ const FAQS = [
   },
   {
     q: "Can I share a deck with someone else?",
-    a: "Anyone with the link can view and navigate through your slides without needing an account. Only the deck owner can make changes.",
+    a: "Anyone with the link can view and navigate through your deck without needing an account. Only the deck owner can make changes.",
   },
   {
     q: "Which file formats are supported?",

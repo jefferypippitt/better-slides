@@ -94,7 +94,7 @@ export function TemplatesPanel({
                 await createFromPendingTemplate();
               }}
             >
-              {creating ? "Creating..." : "Create deck"}
+              {creating ? "Creating..." : "Create Deck"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
