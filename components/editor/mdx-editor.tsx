@@ -9,6 +9,7 @@ import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
+import { useMemo } from "react";
 
 interface ModeColors {
   activeLineGutter: string;
@@ -139,18 +140,29 @@ const lightExtensions = [
   createModeOverrides(LIGHT_COLORS, false),
 ];
 
+/** YYYY-MM-DD in local time (toISOString would use UTC). */
+function toIsoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /**
  * Shown only while the deck is empty, never saved: a title and a one-line
- * description, laid out like the Blog template.
+ * description, laid out like the Blog template, with today's date in the
+ * front matter.
  */
-const EMPTY_EDITOR_HINT = `---
+function buildEmptyEditorHint(today: Date): string {
+  return `---
 title: My Deck
 description: One line about what this deck covers.
+date: ${toIsoDate(today)}
 ---
 
 # My Deck
 
 One line about what this deck covers.`;
+}
 
 interface MdxEditorProps {
   onChange: (value: string) => void;
@@ -160,6 +172,8 @@ interface MdxEditorProps {
 export function MdxEditor({ value, onChange }: MdxEditorProps) {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === "light";
+  // Today's date, fixed for as long as the editor is open.
+  const emptyEditorHint = useMemo(() => buildEmptyEditorHint(new Date()), []);
 
   return (
     <CodeMirror
@@ -174,7 +188,7 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
       extensions={isLight ? lightExtensions : darkExtensions}
       height="100%"
       onChange={onChange}
-      placeholder={EMPTY_EDITOR_HINT}
+      placeholder={emptyEditorHint}
       theme={isLight ? "light" : oneDark}
       value={value}
     />
