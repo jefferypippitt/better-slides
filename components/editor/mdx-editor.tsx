@@ -8,8 +8,8 @@ import {
   syntaxHighlighting,
   syntaxTree,
 } from "@codemirror/language";
-import { EditorState, type Extension, Prec } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorState, type Extension, Prec, RangeSet } from "@codemirror/state";
+import { EditorView, GutterMarker, lineNumberMarkers } from "@codemirror/view";
 import { highlightTree, tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
@@ -129,6 +129,13 @@ function createModeTheme(
         },
         // The hint is highlighted like real content, faded so it reads as a hint.
         ".cm-placeholder": { color: c.text, opacity: "0.6" },
+        // Line 1 holds the whole hint, so its active-line band would cover
+        // every hint line; mark just the first number instead.
+        ".cm-activeLineGutter:has(.cm-hintLineNumbers)": {
+          backgroundColor: "transparent",
+          color: "inherit",
+        },
+        ".cm-hintLineNumbers > :first-child": { color: c.text },
       },
       { dark }
     ),
@@ -164,6 +171,43 @@ const lightExtensions = [
 ];
 
 const HINT_PARSE_TIMEOUT_MS = 50;
+
+/**
+ * The hint is drawn inside the empty document's single line, so the gutter
+ * would show only "1". This marker takes that number's place and numbers
+ * every hint line, as if the hint were real content.
+ */
+class HintLineNumbersMarker extends GutterMarker {
+  readonly lineCount: number;
+
+  constructor(lineCount: number) {
+    super();
+    this.lineCount = lineCount;
+  }
+
+  override eq(other: HintLineNumbersMarker): boolean {
+    return other.lineCount === this.lineCount;
+  }
+
+  override toDOM(): Node {
+    const root = document.createElement("div");
+    root.className = "cm-hintLineNumbers";
+    for (let lineNumber = 1; lineNumber <= this.lineCount; lineNumber++) {
+      const row = document.createElement("div");
+      row.textContent = String(lineNumber);
+      root.append(row);
+    }
+    return root;
+  }
+}
+
+/** Numbers the hint's lines in the gutter while the document is empty. */
+function hintLineNumbers(lineCount: number): Extension {
+  const marker = new HintLineNumbersMarker(lineCount);
+  return lineNumberMarkers.compute(["doc"], (state) =>
+    state.doc.length === 0 ? RangeSet.of(marker.range(0)) : RangeSet.empty
+  );
+}
 
 /**
  * Markdown as a DOM element coloured by the editor's own highlighters, so
@@ -244,6 +288,13 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
       ),
     [emptyEditorHintText, isLight]
   );
+  const extensions = useMemo(
+    () => [
+      ...(isLight ? lightExtensions : darkExtensions),
+      hintLineNumbers(emptyEditorHintText.split("\n").length),
+    ],
+    [emptyEditorHintText, isLight]
+  );
 
   return (
     <CodeMirror
@@ -255,7 +306,7 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
         indentOnInput: true,
       }}
       className="h-full overflow-auto text-sm"
-      extensions={isLight ? lightExtensions : darkExtensions}
+      extensions={extensions}
       height="100%"
       onChange={onChange}
       placeholder={emptyEditorHint}
