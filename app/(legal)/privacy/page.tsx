@@ -1,4 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+};
 
 const privacySections = [
   {
@@ -24,7 +29,7 @@ const privacySections = [
   {
     title: "Data Sharing",
     paragraphs: [
-      "We do not sell your personal information. We share data only with service providers who help us run Better Slides, under confidentiality obligations: Vercel (hosting and bot protection), Neon (database), Upstash (caching and rate limiting), and Resend (email delivery). We may also disclose data when required by law.",
+      "We do not sell your personal information. We share data only with service providers who help us run better-slides, under confidentiality obligations: Vercel (hosting and bot protection), Neon (database), Upstash (caching and rate limiting), and Resend (email delivery). We may also disclose data when required by law.",
     ],
   },
   {

@@ -7,7 +7,7 @@ import { ResendVerification } from "@/components/auth/resend-verification";
 export const metadata: Metadata = {
   title: "Verify Your Email",
   description:
-    "Confirm your email address to activate your Better Slides account.",
+    "Confirm your email address to activate your better-slides account.",
 };
 
 export default function VerifyEmailPage() {

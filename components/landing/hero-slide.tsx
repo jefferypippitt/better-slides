@@ -17,7 +17,7 @@ export default function HeroSlide() {
           <div className="flex min-w-0 flex-1 items-center justify-center border-border border-b p-6 sm:p-8 lg:justify-end lg:border-b-0 lg:p-12 lg:pr-8">
             <div className="flex w-full max-w-2xl flex-col items-start gap-3 sm:gap-4">
               <h1 className="font-semibold text-[clamp(2.25rem,4.6vw,3.75rem)] text-foreground leading-[1.08] tracking-[-0.025em]">
-                Better Slides
+                better-slides
               </h1>
               <p className="text-base text-muted-foreground leading-relaxed sm:text-lg">
                 Write your slides in Markdown and drop in TypeScript components

@@ -8,10 +8,25 @@ import SolutionSlide from "@/components/landing/solution-slide";
 import WhySlide from "@/components/landing/why-slide";
 import WorkflowSlide from "@/components/landing/workflow-slide";
 
+const SITE_DESCRIPTION =
+  "Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone.";
+
 export const metadata: Metadata = {
-  title: "Better Slides — MDX Presentation Builder",
-  description:
-    "Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone.",
+  title: { absolute: "better-slides" },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "https://www.better-slides.com",
+    siteName: "better-slides",
+    title: "better-slides",
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "better-slides",
+    description: SITE_DESCRIPTION,
+  },
+  description: SITE_DESCRIPTION,
 };
 
 export default function LandingPage() {

@@ -5,7 +5,7 @@ import { SignUpForm } from "@/components/auth/sign-up-form";
 
 export const metadata: Metadata = {
   title: "Sign Up",
-  description: "Create your Better Slides account.",
+  description: "Create your better-slides account.",
 };
 
 export default function SignUpPage() {

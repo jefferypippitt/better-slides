@@ -6,7 +6,7 @@ import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
 export const metadata: Metadata = {
   title: "Reset Password",
-  description: "Choose a new password for your Better Slides account.",
+  description: "Choose a new password for your better-slides account.",
 };
 
 export default function ResetPasswordPage() {

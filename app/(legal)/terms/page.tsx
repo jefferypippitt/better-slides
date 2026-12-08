@@ -1,10 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Terms of Service",
+};
 
 const termsSections = [
   {
     title: "Acceptance of Terms",
     paragraphs: [
-      "By creating an account and using Better Slides, you agree to these Terms of Service and our Privacy Policy. If you do not agree, please do not use the service.",
+      "By creating an account and using better-slides, you agree to these Terms of Service and our Privacy Policy. If you do not agree, please do not use the service.",
       "We may update these terms from time to time. Continued use after changes take effect constitutes acceptance.",
     ],
   },
@@ -13,13 +18,13 @@ const termsSections = [
     paragraphs: [
       "You are responsible for keeping your credentials secure and for all activity under your account. You must provide accurate information and keep it up to date.",
       "You must verify your email address before using your account.",
-      "You must be at least 13 years old to use Better Slides.",
+      "You must be at least 13 years old to use better-slides.",
     ],
   },
   {
     title: "Content and Usage",
     paragraphs: [
-      "You retain ownership of the content you create. By using Better Slides you grant us a limited license to host and process that content to operate the service.",
+      "You retain ownership of the content you create. By using better-slides you grant us a limited license to host and process that content to operate the service.",
       "Uploaded MDX files are stored and are readable by our team. Do not upload sensitive, confidential, or proprietary information. You agree not to:",
     ],
     bullets: [
@@ -33,7 +38,7 @@ const termsSections = [
   {
     title: "Pricing & Billing",
     paragraphs: [
-      "Better Slides is currently free to use. We may introduce paid plans in the future. If we do, we will notify you in advance and you will not be charged without your explicit consent.",
+      "better-slides is currently free to use. We may introduce paid plans in the future. If we do, we will notify you in advance and you will not be charged without your explicit consent.",
     ],
   },
   {
@@ -45,13 +50,13 @@ const termsSections = [
   {
     title: "Termination",
     paragraphs: [
-      "You may stop using Better Slides and request account deletion at any time. We may suspend or terminate accounts that violate these terms.",
+      "You may stop using better-slides and request account deletion at any time. We may suspend or terminate accounts that violate these terms.",
     ],
   },
   {
     title: "Limitation of Liability",
     paragraphs: [
-      'Better Slides is provided on an "as-is" basis. To the maximum extent permitted by law, we are not liable for indirect, incidental, or consequential damages arising from your use of the service.',
+      'better-slides is provided on an "as-is" basis. To the maximum extent permitted by law, we are not liable for indirect, incidental, or consequential damages arising from your use of the service.',
     ],
   },
   {
@@ -92,7 +97,7 @@ export default function TermsPage() {
           </h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
             These terms explain your rights and responsibilities when using
-            Better Slides.
+            better-slides.
           </p>
         </div>
 

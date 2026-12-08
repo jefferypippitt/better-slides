@@ -1,21 +1,21 @@
-/** A short welcome post: a title slide, then the stack behind Better Slides. */
+/** A short welcome post: a title slide, then the stack behind better-slides. */
 export const WELCOME_MDX = `---
 title: Welcome
-description: The stack behind Better Slides.
+description: The stack behind better-slides.
 date: 2026-12-06
 ---
 
 # Welcome
 
-The stack behind Better Slides.
+The stack behind better-slides.
 
 *December 6, 2026*
 
-Thanks for stopping by. Better Slides turns Markdown into slides you can arrange and present, and this deck is a good place to start: edit any line and watch the slides change.
+Thanks for stopping by. better-slides turns Markdown into slides you can arrange and present, and this deck is a good place to start: edit any line and watch the slides change.
 
 ## The stack
 
-Better Slides is built with this tech stack.
+better-slides is built with this tech stack.
 
 Here's the list:
 

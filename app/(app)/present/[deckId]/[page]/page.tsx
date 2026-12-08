@@ -76,7 +76,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const boundedSlide = Math.min(slideNumber, Math.max(totalSlides, 1));
 
   return {
-    title: `${deck.title} - Slide ${boundedSlide}`,
+    title: `${deck.title} | Slide ${boundedSlide}`,
     description: `Presenting ${deck.title} (${boundedSlide} of ${Math.max(totalSlides, 1)}).`,
   };
 }

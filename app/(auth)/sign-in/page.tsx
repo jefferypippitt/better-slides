@@ -6,7 +6,7 @@ import { SignInForm } from "@/components/auth/sign-in-form";
 
 export const metadata: Metadata = {
   title: "Sign In",
-  description: "Sign in to your Better Slides account.",
+  description: "Sign in to your better-slides account.",
 };
 
 export default function SignInPage() {

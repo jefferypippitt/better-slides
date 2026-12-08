@@ -10,44 +10,24 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.better-slides.com"),
-  manifest: "/manifest.json",
   title: {
-    default: "Better Slides",
-    template: "%s | Better Slides",
+    default: "better-slides",
+    template: "%s | better-slides",
   },
   description:
     "Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone.",
-  icons: {
-    icon: [
-      { url: "/icon1.png", type: "image/png" },
-      { url: "/icon0.svg", type: "image/svg+xml" },
-    ],
-    shortcut: "/favicon.ico",
-    apple: "/apple-icon.png",
-  },
   openGraph: {
     type: "website",
     locale: "en_US",
     url: "https://www.better-slides.com",
-    siteName: "Better Slides",
-    title: "Better Slides — MDX Presentation Builder",
+    siteName: "better-slides",
     description:
       "Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone.",
-    images: [
-      {
-        url: "/better-slides-logo.png",
-        width: 4096,
-        height: 4096,
-        alt: "Better Slides",
-      },
-    ],
   },
   twitter: {
-    card: "summary",
-    title: "Better Slides — MDX Presentation Builder",
+    card: "summary_large_image",
     description:
       "Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone.",
-    images: ["/better-slides-logo.png"],
   },
   robots: {
     index: true,
@@ -62,7 +42,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Better Slides",
+    title: "better-slides",
   },
 };
 

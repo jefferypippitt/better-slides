@@ -58,7 +58,7 @@ function ValuePropsGrid() {
 export default function WhySlide() {
   return (
     <section className="landing-section sticky top-0 z-2 flex h-svh flex-col overflow-hidden border-border border-b bg-background">
-      <SlideBar left="02 / 07" right="WHY BETTER SLIDES" />
+      <SlideBar left="02 / 07" right="WHY BETTER-SLIDES" />
 
       <div className="relative flex flex-1 flex-col lg:flex-row">
         <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col lg:flex-row">
