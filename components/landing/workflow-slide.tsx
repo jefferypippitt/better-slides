@@ -7,33 +7,56 @@ import {
 } from "@phosphor-icons/react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
+import {
+  SLIDE_FRAME_CLASSES,
+  SLIDE_FRAME_STYLE,
+  SLIDE_MARKDOWN_CLASSES,
+} from "./hero-demo/hero-presentation";
+import LandingMdxEditor, { type MdxDoc } from "./landing-mdx-editor";
 import SlideBar from "./slide-bar";
 
-const MDX_SNIPPET = [
-  { id: "title", line: "# Product Design Review" },
-  { id: "blank-1", line: "" },
-  { id: "goals", line: "## Goals" },
-  { id: "goal-1", line: "- Keep slide writing in markdown" },
-  { id: "goal-2", line: "- Embed React where interaction matters" },
-  { id: "blank-2", line: "" },
-  { id: "theme-toggle", line: "<ThemeToggle />" },
-] as const;
+/** product-review.mdx: one slide. The editor and the preview both read this. */
+const REVIEW = {
+  title: "Product Design Review",
+  description: "Where the slide workflow stands before launch.",
+  date: "2026-12-08",
+  summary: "One file holds the outline, the notes and the live demos.",
+  goalsLabel: "Goals",
+  goals: [
+    "Keep slide writing in markdown",
+    "Embed React where interaction matters",
+    "Present straight from the same file",
+  ],
+} as const;
 
-function getSnippetLineClassName(line: string): string {
-  if (line.startsWith("#")) {
-    return "text-[#0000ff] dark:text-[#569cd6]";
-  }
-  if (line.startsWith("-")) {
-    return "text-[#001080] dark:text-[#d4d4d4]";
-  }
-  if (line.startsWith("<")) {
-    return "text-[#267f99] dark:text-[#4ec9b0]";
-  }
-  if (line === "") {
-    return "text-transparent";
-  }
-  return "text-[#001080] dark:text-[#d4d4d4]";
-}
+/** A single heading, so the app renders it as one slide. */
+const REVIEW_DOC: MdxDoc = {
+  frontmatter: [
+    "---",
+    `title: ${REVIEW.title}`,
+    `description: ${REVIEW.description}`,
+    `date: ${REVIEW.date}`,
+    "---",
+    "",
+  ],
+  sections: [
+    {
+      id: "review",
+      label: REVIEW.title,
+      lead: [],
+      lines: [
+        `# ${REVIEW.title}`,
+        "",
+        REVIEW.summary,
+        "",
+        `**${REVIEW.goalsLabel}**`,
+        ...REVIEW.goals.map((goal) => `- ${goal}`),
+        "",
+        "<ThemeToggle />",
+      ],
+    },
+  ],
+};
 
 export default function WorkflowSlide() {
   return (
@@ -106,68 +129,28 @@ export default function WorkflowSlide() {
 
           {/* Right: canvases - vertically stacked */}
           <div className="hidden w-full grid-rows-2 gap-4 sm:grid sm:h-72 sm:p-6 md:h-80 md:p-8 lg:h-auto lg:flex-1 lg:gap-6 lg:p-12 lg:pl-8">
-            {/* Editor canvas */}
-            <div className="flex min-h-0 flex-col border border-border bg-card">
-              <div className="flex items-center justify-between border-border border-b px-4 py-2.5">
-                <p className="font-mono text-[11px] text-muted-foreground tracking-[0.12em]">
-                  product-review.mdx
-                </p>
-                <span className="font-mono text-[11px] text-muted-foreground/70">
-                  editor
-                </span>
-              </div>
-              <div className="min-h-0 flex-1 overflow-hidden bg-[#ffffff] p-0 font-mono text-[13px] leading-7 dark:bg-[#1e1e1e]">
-                <div className="flex h-full">
-                  {/* Line numbers */}
-                  <div className="flex select-none flex-col border-[#e0e0e0] border-r bg-[#ffffff] px-3 py-6 text-right text-[#237893] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#858585]">
-                    {MDX_SNIPPET.map((snippet, index) => (
-                      <span className="text-[12px]" key={`line-${snippet.id}`}>
-                        {index + 1}
-                      </span>
-                    ))}
-                  </div>
-                  {/* Code content */}
-                  <div className="flex-1 overflow-auto bg-[#ffffff] p-6 dark:bg-[#1e1e1e]">
-                    {MDX_SNIPPET.map((snippet) => (
-                      <p
-                        className={getSnippetLineClassName(snippet.line)}
-                        key={snippet.id}
-                      >
-                        {snippet.line || "\u00A0"}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* Editor canvas: same editor as the hero */}
+            <LandingMdxEditor centered className="min-h-0" doc={REVIEW_DOC} />
 
-            {/* Preview canvas */}
-            <div className="flex min-h-0 flex-col border border-border bg-card">
-              <div className="flex items-center justify-between border-border border-b px-4 py-2.5">
-                <p className="font-mono text-[11px] text-muted-foreground tracking-[0.12em]">
-                  live presentation
-                </p>
-                <span className="font-mono text-[11px] text-muted-foreground/70">
-                  full screen preview
-                </span>
+            {/* Preview: one slide card, like the hero's */}
+            <div
+              className={`${SLIDE_FRAME_CLASSES} min-h-0`}
+              style={SLIDE_FRAME_STYLE}
+            >
+              <div className="absolute top-[3cqw] right-[3cqw]">
+                <ThemeToggle />
               </div>
-
-              <div className="min-h-0 flex-1 bg-background p-5">
-                <div className="relative flex h-full w-full flex-col border border-border bg-card p-8">
-                  <div className="absolute top-3 right-3">
-                    <ThemeToggle />
-                  </div>
-
-                  <p className="max-w-[85%] font-semibold text-[clamp(1rem,1.8vw,1.75rem)] leading-tight">
-                    Product Design Review
+              <div className="flex h-full flex-col justify-center px-[7cqw] py-[4cqw] text-[2.6cqw]">
+                <div className={SLIDE_MARKDOWN_CLASSES}>
+                  <h1>{REVIEW.title}</h1>
+                  <p>{REVIEW.summary}</p>
+                  <p>
+                    <strong>{REVIEW.goalsLabel}</strong>
                   </p>
-                  <p className="mt-4 text-[15px] text-muted-foreground leading-relaxed">
-                    Goals
-                  </p>
-
-                  <ul className="mt-5 list-disc space-y-1.5 pl-5 text-[15px] text-muted-foreground">
-                    <li>Keep slide writing in markdown</li>
-                    <li>Embed React where interaction matters</li>
+                  <ul>
+                    {REVIEW.goals.map((goal) => (
+                      <li key={goal}>{goal}</li>
+                    ))}
                   </ul>
                 </div>
               </div>

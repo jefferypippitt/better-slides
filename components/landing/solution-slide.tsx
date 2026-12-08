@@ -1,23 +1,41 @@
 "use client";
 
-import {
-  type DragEndEvent,
-  type DragStartEvent,
-  useDroppable,
-} from "@dnd-kit/core";
-import { arrayMove } from "@dnd-kit/sortable";
 import { CaretUp } from "@phosphor-icons/react";
 import {
+  addTransitionType,
   type PointerEvent,
-  useCallback,
+  startTransition,
   useEffect,
   useRef,
   useState,
 } from "react";
+import {
+  getSlideTransitionClasses,
+  isSlideTransitionId,
+  SLIDE_BACK_TYPE,
+  SLIDE_FORWARD_TYPE,
+  SLIDE_TRANSITIONS,
+  type SlideTransitionClasses,
+  type SlideTransitionId,
+} from "@/lib/deck-transitions";
+import {
+  DEFAULT_DECK_TYPOGRAPHY,
+  type DeckTypography,
+  getDeckTypographyStyle,
+  getSlideFont,
+} from "@/lib/deck-typeset";
 
-import LiveEditorCanvas from "./live-editor-canvas";
-import OrganizationCanvas from "./organization-canvas";
+import LiveEditorCanvas, {
+  type CanvasNode,
+  type CanvasNodeKind,
+  type CanvasSlide,
+  type NodeGesture,
+} from "./live-editor-canvas";
 import PresentationCanvas from "./presentation-canvas";
+import SidebarCanvas, {
+  type SidebarFeature,
+  type SidebarGroup,
+} from "./sidebar-canvas";
 import SlideBar from "./slide-bar";
 
 interface Section {
@@ -26,304 +44,437 @@ interface Section {
   readonly title: string;
 }
 
-interface CanvasNode {
-  body: string;
-  id: string;
-  sectionId: string;
-  x: number;
-  y: number;
-}
-
-interface CanvasSlide {
-  id: string;
-  nodes: CanvasNode[];
+interface NodeDrag {
+  gesture: NodeGesture;
+  nodeId: string;
+  slideIndex: number;
+  startH: number;
+  startPx: number;
+  startPy: number;
+  startW: number;
+  startX: number;
+  startY: number;
 }
 
 const SECTIONS: Section[] = [
   {
     id: "s1",
     title: "My Presentation",
-    body: "# My Presentation\nWelcome to the future of slides.",
+    body: "# My Presentation\n\nWelcome to the future of slides.\nWrite it once. Present anywhere.",
   },
   {
     id: "s2",
     title: "Key Features",
-    body: "## Key Features\n- Markdown first\n- Instant slide structure",
+    body: "## Key Features\n\n- Markdown first\n- Instant slide structure\n- React where you need it",
   },
   {
     id: "s3",
     title: "Get Started",
-    body: "## Get Started\nSign up free today ->",
+    body: "## Get Started\n\n1. Write your markdown\n2. Hit present\n\nSign up free today ->",
   },
 ];
 
-const MAX_SLIDES = 3;
-const MAX_NODES_PER_SLIDE = 3;
+/** Card layout, in % of the canvas. */
+const CARD_X = 8;
+const CARD_TOP = 12;
+const CARD_WIDTH = 78;
+const MIN_CARD_WIDTH = 15;
+const MIN_CARD_HEIGHT = 10;
+const NODE_GAP = 4;
+const LAST_NODE_TOP = 78;
+
+/** Fonts: pairings from the app's font list. The first is the default. */
+const FONT_PRESETS: readonly {
+  id: string;
+  typography: DeckTypography;
+}[] = [
+  { id: "default", typography: DEFAULT_DECK_TYPOGRAPHY },
+  {
+    id: "editorial",
+    typography: {
+      ...DEFAULT_DECK_TYPOGRAPHY,
+      heading: "playfair-display",
+      body: "lora",
+    },
+  },
+  {
+    id: "grotesk",
+    typography: {
+      ...DEFAULT_DECK_TYPOGRAPHY,
+      heading: "space-grotesk",
+      body: "inter",
+    },
+  },
+  {
+    id: "mono",
+    typography: {
+      ...DEFAULT_DECK_TYPOGRAPHY,
+      heading: "jetbrains-mono",
+      body: "jetbrains-mono",
+    },
+  },
+];
+
+/** Elements and Widgets the sandbox can put on a slide, with their card width. */
+const ADDABLE: readonly {
+  feature: SidebarFeature;
+  kind: Exclude<CanvasNodeKind, "section">;
+  label: string;
+  width: number;
+}[] = [
+  { feature: "elements", kind: "timer", label: "Timer", width: 30 },
+  { feature: "elements", kind: "emoji", label: "Emoji", width: 22 },
+  { feature: "widgets", kind: "counter", label: "<Counter />", width: 46 },
+  { feature: "widgets", kind: "clock", label: "<Clock />", width: 40 },
+];
+const PAGE_NUMBER_ID = "page-number";
+
+function sectionNode(section: Section): CanvasNode {
+  return {
+    id: `node-${section.id}`,
+    kind: "section",
+    sectionId: section.id,
+    body: section.body,
+    x: CARD_X,
+    y: CARD_TOP,
+    w: CARD_WIDTH,
+  };
+}
+
+/** One slide per heading, as the app splits a deck. */
+const INITIAL_SLIDES: CanvasSlide[] = SECTIONS.map((section) => ({
+  id: `slide-${section.id}`,
+  nodes: [sectionNode(section)],
+}));
+
+/** View-transition classes, with the square corners of the editor preview. */
+function getTransitionClasses(id: SlideTransitionId): SlideTransitionClasses {
+  const classes = getSlideTransitionClasses(id);
+  return {
+    default: `${classes.default} vt-preview`,
+    [SLIDE_FORWARD_TYPE]: `${classes[SLIDE_FORWARD_TYPE]} vt-preview`,
+    [SLIDE_BACK_TYPE]: `${classes[SLIDE_BACK_TYPE]} vt-preview`,
+  };
+}
+/** Top of the next card: just under the lowest card on the canvas. */
+function getNextNodeTop(canvas: HTMLDivElement | null): number {
+  if (!canvas || canvas.clientHeight === 0) {
+    return CARD_TOP;
+  }
+  let bottom = 0;
+  for (const card of canvas.querySelectorAll<HTMLElement>(
+    "[data-canvas-node]"
+  )) {
+    bottom = Math.max(bottom, card.offsetTop + card.offsetHeight);
+  }
+  if (bottom === 0) {
+    return CARD_TOP;
+  }
+  return Math.min(
+    (bottom / canvas.clientHeight) * 100 + NODE_GAP,
+    LAST_NODE_TOP
+  );
+}
+
+/**
+ * A card's box after dragging one of its resize handles by (dx, dy), in % of
+ * the canvas. North and west handles move the card's edge as well as its size,
+ * as in the layout editor.
+ */
+function resizeBox(
+  drag: NodeDrag,
+  dx: number,
+  dy: number
+): Pick<CanvasNode, "h" | "w" | "x" | "y"> {
+  const edge = drag.gesture;
+  let { startX: x, startY: y, startW: w, startH: h } = drag;
+  if (edge.includes("e")) {
+    w = clamp(drag.startW + dx, MIN_CARD_WIDTH, 100 - drag.startX);
+  }
+  if (edge.includes("w")) {
+    const right = drag.startX + drag.startW;
+    x = clamp(drag.startX + dx, 0, right - MIN_CARD_WIDTH);
+    w = right - x;
+  }
+  if (edge.includes("s")) {
+    h = clamp(drag.startH + dy, MIN_CARD_HEIGHT, 100 - drag.startY);
+  }
+  if (edge.includes("n")) {
+    const bottom = drag.startY + drag.startH;
+    y = clamp(drag.startY + dy, 0, bottom - MIN_CARD_HEIGHT);
+    h = bottom - y;
+  }
+  return { x, y, w, h };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getFontsLabel(typography: DeckTypography): string {
+  const heading = getSlideFont(typography.heading).label;
+  const body = getSlideFont(typography.body).label;
+  return heading === body ? heading : `${heading} / ${body}`;
+}
 
 export default function SolutionSlide() {
-  const [slides, setSlides] = useState<CanvasSlide[]>([
-    { id: "slide-1", nodes: [] },
-  ]);
+  const [slides, setSlides] = useState<CanvasSlide[]>(INITIAL_SLIDES);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [showPageNumber, setShowPageNumber] = useState(false);
+  const [fontPresetId, setFontPresetId] = useState("default");
+  const [transition, setTransition] = useState<SlideTransitionId>("none");
+  const [drag, setDrag] = useState<NodeDrag | null>(null);
+  /** Bumped by reset so widgets (counter, timer) start over too. */
+  const [resetCount, setResetCount] = useState(0);
   const previewRef = useRef<HTMLDivElement>(null);
   const nodeIdRef = useRef(0);
 
-  const [isDragging, setIsDragging] = useState(false);
-  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(
-    null
-  );
-  const [ghostSection, setGhostSection] = useState<Section | null>(null);
+  const typography =
+    FONT_PRESETS.find((preset) => preset.id === fontPresetId)?.typography ??
+    DEFAULT_DECK_TYPOGRAPHY;
+  const slideNodes = slides[activeSlideIndex]?.nodes ?? [];
 
-  const dragKindRef = useRef<"center" | "preview" | null>(null);
-  const dragPayloadRef = useRef<{
-    sectionId?: string;
-    nodeId?: string;
-    slideIndex?: number;
-    startPx: number;
-    startPy: number;
-    startNx: number;
-    startNy: number;
-  } | null>(null);
+  const groups: SidebarGroup[] = [
+    {
+      id: "elements",
+      label: "Elements",
+      options: [
+        { id: PAGE_NUMBER_ID, label: "Page number", selected: showPageNumber },
+        ...ADDABLE.filter((item) => item.feature === "elements").map(
+          (item) => ({
+            id: item.kind,
+            label: item.label,
+            selected: slideNodes.some((node) => node.kind === item.kind),
+          })
+        ),
+      ],
+    },
+    {
+      id: "widgets",
+      label: "Widgets",
+      options: ADDABLE.filter((item) => item.feature === "widgets").map(
+        (item) => ({
+          id: item.kind,
+          label: item.label,
+          selected: slideNodes.some((node) => node.kind === item.kind),
+        })
+      ),
+    },
+    {
+      id: "fonts",
+      label: "Fonts",
+      options: FONT_PRESETS.map((preset) => ({
+        id: preset.id,
+        label: getFontsLabel(preset.typography),
+        selected: preset.id === fontPresetId,
+      })),
+    },
+    {
+      id: "transitions",
+      label: "Transitions",
+      options: SLIDE_TRANSITIONS.map((item) => ({
+        id: item.id,
+        label: item.label,
+        selected: item.id === transition,
+      })),
+    },
+  ];
 
-  const addedSections = new Set(
-    slides.flatMap((slide) => slide.nodes.map((node) => node.sectionId))
-  );
-
-  const { setNodeRef: setLiveEditorRef, isOver } = useDroppable({
-    id: "live-editor",
-  });
-
-  const [organizedSections, setOrganizedSections] =
-    useState<Section[]>(SECTIONS);
-
-  function handleSectionDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-
-    if (over?.id === "live-editor") {
-      const sectionId = String(active.id);
-      const section = SECTIONS.find((item) => item.id === sectionId);
-      if (section) {
-        handleAddClick(section);
-      }
+  /** Changes slide inside a transition, so the slide's <ViewTransition> plays. */
+  function goTo(index: number) {
+    if (index === activeSlideIndex || index < 0 || index >= slides.length) {
       return;
     }
-
-    if (!over || active.id === over.id) {
-      return;
-    }
-
-    setOrganizedSections((prev) => {
-      const oldIndex = prev.findIndex((section) => section.id === active.id);
-      const newIndex = prev.findIndex((section) => section.id === over.id);
-
-      if (oldIndex < 0 || newIndex < 0) {
-        return prev;
-      }
-
-      return arrayMove(prev, oldIndex, newIndex);
+    startTransition(() => {
+      addTransitionType(
+        index > activeSlideIndex ? SLIDE_FORWARD_TYPE : SLIDE_BACK_TYPE
+      );
+      setActiveSlideIndex(index);
     });
   }
 
-  function handleSectionDragStart(event: DragStartEvent) {
-    const sectionId = String(event.active.id);
-    const section = SECTIONS.find((item) => item.id === sectionId) ?? null;
-    setGhostSection(section);
-    setGhostPos(null);
+  /** Adds this kind of card to the current slide, or removes it if there. */
+  function toggleNode(item: (typeof ADDABLE)[number]) {
+    const slideIndex = activeSlideIndex;
+    if (slideNodes.some((node) => node.kind === item.kind)) {
+      setSlides((prev) =>
+        prev.map((slide, index) =>
+          index === slideIndex
+            ? {
+                ...slide,
+                nodes: slide.nodes.filter((node) => node.kind !== item.kind),
+              }
+            : slide
+        )
+      );
+      return;
+    }
+    nodeIdRef.current += 1;
+    const node: CanvasNode = {
+      id: `${item.kind}-${nodeIdRef.current}`,
+      kind: item.kind,
+      body: "",
+      x: CARD_X,
+      y: getNextNodeTop(previewRef.current),
+      w: item.width,
+    };
+    setSlides((prev) =>
+      prev.map((slide, index) =>
+        index === slideIndex
+          ? { ...slide, nodes: [...slide.nodes, node] }
+          : slide
+      )
+    );
   }
 
-  const handleAddClick = useCallback(
-    (section: Section, dropPos?: { x: number; y: number }) => {
-      const slideIndex = activeSlideIndex;
-      const nodeId = `node-${nodeIdRef.current}`;
+  function handleChoose(feature: SidebarFeature, optionId: string) {
+    if (feature === "fonts") {
+      const preset = FONT_PRESETS.find((item) => item.id === optionId);
+      if (preset) {
+        setFontPresetId(preset.id);
+      }
+      return;
+    }
+    if (feature === "transitions") {
+      if (isSlideTransitionId(optionId)) {
+        setTransition(optionId);
+      }
+      return;
+    }
+    if (optionId === PAGE_NUMBER_ID) {
+      setShowPageNumber(!showPageNumber);
+      return;
+    }
+    const item = ADDABLE.find((entry) => entry.kind === optionId);
+    if (item) {
+      toggleNode(item);
+    }
+  }
 
-      setSlides((prev) => {
-        const targetSlide = prev[slideIndex];
-        if (!targetSlide) {
-          return prev;
+  /**
+   * Clicking a section in presentation.mdx shows its slide, and puts the
+   * section's card back if it was deleted.
+   */
+  function handleSelectSection(sectionIndex: number) {
+    const section = SECTIONS[sectionIndex];
+    if (!section) {
+      return;
+    }
+    setSlides((prev) =>
+      prev.map((slide, index) => {
+        const hasCard = slide.nodes.some(
+          (node) => node.sectionId === section.id
+        );
+        if (index !== sectionIndex || hasCard) {
+          return slide;
         }
-        if (targetSlide.nodes.length >= MAX_NODES_PER_SLIDE) {
-          return prev;
-        }
-
-        nodeIdRef.current += 1;
-
-        const nextY = 8 + targetSlide.nodes.length * 18;
-        const newNode: CanvasNode = {
-          id: nodeId,
-          sectionId: section.id,
-          body: section.body,
-          x: dropPos?.x ?? 8,
-          y: dropPos?.y ?? Math.min(nextY, 78),
-        };
-
-        return prev.map((slide, index) => {
-          if (index !== slideIndex) {
-            return slide;
-          }
-          return {
-            ...slide,
-            nodes: [...slide.nodes, newNode],
-          };
-        });
-      });
-    },
-    [activeSlideIndex]
-  );
+        return { ...slide, nodes: [sectionNode(section), ...slide.nodes] };
+      })
+    );
+    goTo(sectionIndex);
+  }
 
   useEffect(() => {
-    if (!isDragging) {
+    if (!drag) {
       return;
     }
 
     function onMove(event: globalThis.PointerEvent) {
-      const dragData = dragPayloadRef.current;
-      if (!dragData) {
+      const canvas = previewRef.current;
+      if (!(canvas && drag)) {
         return;
       }
+      const rect = canvas.getBoundingClientRect();
+      const dx = ((event.clientX - drag.startPx) / rect.width) * 100;
+      const dy = ((event.clientY - drag.startPy) / rect.height) * 100;
 
-      if (dragKindRef.current === "center") {
-        setGhostPos({ x: event.clientX, y: event.clientY });
-        return;
-      }
-
-      if (
-        dragKindRef.current === "preview" &&
-        typeof dragData.slideIndex === "number" &&
-        dragData.nodeId
-      ) {
-        const canvas = previewRef.current;
-        if (!canvas) {
-          return;
+      function update(node: CanvasNode): CanvasNode {
+        if (!drag) {
+          return node;
         }
-
-        const rect = canvas.getBoundingClientRect();
-        const dx = ((event.clientX - dragData.startPx) / rect.width) * 100;
-        const dy = ((event.clientY - dragData.startPy) / rect.height) * 100;
-
-        setSlides((prev) =>
-          prev.map((slide, index) => {
-            if (index !== dragData.slideIndex) {
-              return slide;
-            }
-            return {
-              ...slide,
-              nodes: slide.nodes.map((node) =>
-                node.id === dragData.nodeId
-                  ? {
-                      ...node,
-                      x: Math.max(0, Math.min(76, dragData.startNx + dx)),
-                      y: Math.max(0, Math.min(80, dragData.startNy + dy)),
-                    }
-                  : node
-              ),
-            };
-          })
-        );
+        if (drag.gesture !== "move") {
+          return { ...node, ...resizeBox(drag, dx, dy) };
+        }
+        return {
+          ...node,
+          x: clamp(drag.startX + dx, 0, 100 - node.w),
+          y: clamp(drag.startY + dy, 0, 100 - (node.h ?? MIN_CARD_HEIGHT)),
+        };
       }
+
+      setSlides((prev) =>
+        prev.map((slide, index) =>
+          index === drag.slideIndex
+            ? {
+                ...slide,
+                nodes: slide.nodes.map((node) =>
+                  node.id === drag.nodeId ? update(node) : node
+                ),
+              }
+            : slide
+        )
+      );
     }
 
-    function onUp(event: globalThis.PointerEvent) {
-      const dragData = dragPayloadRef.current;
-
-      if (dragKindRef.current === "center" && dragData?.sectionId) {
-        const canvas = previewRef.current;
-        if (canvas) {
-          const rect = canvas.getBoundingClientRect();
-          const overCanvas =
-            event.clientX >= rect.left &&
-            event.clientX <= rect.right &&
-            event.clientY >= rect.top &&
-            event.clientY <= rect.bottom;
-
-          if (overCanvas) {
-            const section = SECTIONS.find(
-              (item) => item.id === dragData.sectionId
-            );
-            if (section) {
-              const x = Math.max(
-                0,
-                Math.min(
-                  76,
-                  ((event.clientX - rect.left) / rect.width) * 100 - 12
-                )
-              );
-              const y = Math.max(
-                0,
-                Math.min(
-                  80,
-                  ((event.clientY - rect.top) / rect.height) * 100 - 8
-                )
-              );
-              handleAddClick(section, { x, y });
-            }
-          }
-        }
-      }
-
-      dragKindRef.current = null;
-      dragPayloadRef.current = null;
-      setIsDragging(false);
-      setGhostPos(null);
-      setGhostSection(null);
+    function onUp() {
+      setDrag(null);
     }
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [handleAddClick, isDragging]);
+  }, [drag]);
 
-  function handlePreviewDragStart(
-    event: PointerEvent<HTMLDivElement>,
+  function handleNodePointerDown(
+    event: PointerEvent<HTMLElement>,
     node: CanvasNode,
-    slideIndex: number
+    gesture: NodeGesture
   ) {
     event.preventDefault();
-    dragKindRef.current = "preview";
-    dragPayloadRef.current = {
+    const canvas = previewRef.current;
+    const card = event.currentTarget.closest<HTMLElement>("[data-canvas-node]");
+    const startH =
+      canvas && card ? (card.offsetHeight / canvas.clientHeight) * 100 : 0;
+    setDrag({
+      gesture,
       nodeId: node.id,
-      slideIndex,
+      slideIndex: activeSlideIndex,
       startPx: event.clientX,
       startPy: event.clientY,
-      startNx: node.x,
-      startNy: node.y,
-    };
-    setIsDragging(true);
+      startX: node.x,
+      startY: node.y,
+      startW: node.w,
+      startH: node.h ?? startH,
+    });
+  }
+
+  /** Back to how the section loads: every card, setting and slide. */
+  function handleReset() {
+    setDrag(null);
+    setSlides(INITIAL_SLIDES);
+    setActiveSlideIndex(0);
+    setShowPageNumber(false);
+    setFontPresetId("default");
+    setTransition("none");
+    setResetCount((count) => count + 1);
   }
 
   function handleDeleteNode(slideIndex: number, nodeId: string) {
     setSlides((prev) =>
-      prev.map((slide, index) => {
-        if (index !== slideIndex) {
-          return slide;
-        }
-        return {
-          ...slide,
-          nodes: slide.nodes.filter((node) => node.id !== nodeId),
-        };
-      })
+      prev.map((slide, index) =>
+        index === slideIndex
+          ? {
+              ...slide,
+              nodes: slide.nodes.filter((node) => node.id !== nodeId),
+            }
+          : slide
+      )
     );
   }
 
-  function handleAddSlide() {
-    setSlides((prev) => {
-      if (prev.length >= MAX_SLIDES) {
-        return prev;
-      }
-
-      const nextSlides = [
-        ...prev,
-        { id: `slide-${prev.length + 1}`, nodes: [] },
-      ];
-      setActiveSlideIndex(nextSlides.length - 1);
-      return nextSlides;
-    });
-  }
-
-  const activeSlide = slides[activeSlideIndex];
   return (
     <section className="landing-section sticky top-0 z-3 flex h-svh flex-col overflow-hidden border-border border-b bg-background">
       <SlideBar left="03 / 07" right="THE SOLUTION" />
@@ -339,44 +490,33 @@ export default function SolutionSlide() {
             Interactive Demo
           </p>
           <p className="text-muted-foreground text-sm leading-relaxed">
-            Drag markdown sections onto slides and arrange them in a live
-            canvas. Best on desktop.
+            Turn markdown into slides, then add elements, widgets, fonts and
+            transitions in a live canvas. Best on desktop.
           </p>
         </div>
 
         <div className="hidden h-[390px] w-full grid-cols-3 items-stretch gap-3 sm:grid">
-          <PresentationCanvas />
-
-          <OrganizationCanvas
-            addedSections={addedSections}
-            maxSlides={MAX_SLIDES}
-            onAddSection={handleAddClick}
-            onAddSlide={handleAddSlide}
-            onSectionDragEnd={handleSectionDragEnd}
-            onSectionDragStart={handleSectionDragStart}
-            organizedSections={organizedSections}
-            slidesLength={slides.length}
+          <PresentationCanvas
+            onSelectSection={handleSelectSection}
+            sections={SECTIONS}
           />
 
+          <SidebarCanvas groups={groups} onChoose={handleChoose} />
+
           <LiveEditorCanvas
-            activeSlide={activeSlide}
+            activeSlide={slides[activeSlideIndex]}
             activeSlideIndex={activeSlideIndex}
-            isOver={isOver}
+            key={resetCount}
             onDeleteNode={handleDeleteNode}
-            onNextSlide={() => {
-              setActiveSlideIndex((prev) =>
-                Math.min(prev + 1, slides.length - 1)
-              );
-            }}
-            onNodePointerDown={handlePreviewDragStart}
-            onPreviousSlide={() => {
-              setActiveSlideIndex((prev) => Math.max(prev - 1, 0));
-            }}
-            onSetPreviewRef={(node) => {
-              previewRef.current = node;
-              setLiveEditorRef(node);
-            }}
+            onNextSlide={() => goTo(activeSlideIndex + 1)}
+            onNodePointerDown={handleNodePointerDown}
+            onPreviousSlide={() => goTo(activeSlideIndex - 1)}
+            onReset={handleReset}
+            previewRef={previewRef}
+            showPageNumber={showPageNumber}
             slidesLength={slides.length}
+            transitionClasses={getTransitionClasses(transition)}
+            typographyStyle={getDeckTypographyStyle(typography)}
           />
         </div>
       </div>
@@ -395,23 +535,6 @@ export default function SolutionSlide() {
           </span>
         }
       />
-
-      {ghostPos && ghostSection && (
-        <div
-          className="border border-foreground/50 bg-background px-3 py-2 opacity-85 shadow-md"
-          style={{
-            position: "fixed",
-            left: ghostPos.x - 16,
-            top: ghostPos.y - 14,
-            pointerEvents: "none",
-            zIndex: 9999,
-          }}
-        >
-          <p className="font-medium font-mono text-[10px]">
-            {ghostSection.title}
-          </p>
-        </div>
-      )}
     </section>
   );
 }

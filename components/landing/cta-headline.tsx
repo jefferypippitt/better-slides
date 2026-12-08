@@ -330,7 +330,7 @@ export default function CtaHeadline({ className }: CtaHeadlineProps) {
         >
           {HANDLE_POSITIONS.map((position) => (
             <span
-              className={`absolute size-2 border border-foreground bg-background ${position}`}
+              className={`absolute size-2 rounded-[1px] border-[1.5px] border-blue-500 bg-white dark:bg-neutral-700 ${position}`}
               key={position}
             />
           ))}
