@@ -1,8 +1,13 @@
-# Better Slides
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/logo-wordmark-white.svg">
+    <img alt="better-slides" src=".github/logo-wordmark-black.svg" width="320">
+  </picture>
+</h1>
 
 Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone. Free to use.
 
-![Better Slides homepage](.github/screenshot.png)
+![better-slides homepage](.github/screenshot.png)
 
 ## Getting Started
 
