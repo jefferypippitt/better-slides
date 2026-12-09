@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -79,7 +80,8 @@ export function ForgotPasswordForm() {
       </div>
 
       <Button className="w-full" disabled={loading} type="submit">
-        {loading ? "Sending…" : "Send Reset Link"}
+        {loading ? "Sending" : "Send Reset Link"}
+        {loading && <Spinner data-icon="inline-end" />}
       </Button>
     </form>
   );

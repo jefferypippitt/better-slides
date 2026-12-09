@@ -15,6 +15,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient, signOut as authSignOut } from "@/lib/auth-client";
 
 const SIGN_IN_PATH = "/sign-in";
@@ -164,7 +165,8 @@ export function AccountMenu({
           variant="outline"
         >
           <SignOutIcon data-icon="inline-start" />
-          {signingOut ? "Signing Out…" : "Sign Out"}
+          {signingOut ? "Signing Out" : "Sign Out"}
+          {signingOut && <Spinner data-icon="inline-end" />}
         </Button>
         <Button
           onClick={() => {

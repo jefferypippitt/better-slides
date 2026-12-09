@@ -66,9 +66,10 @@ export function WidgetsPanel({ controls }: { controls: WidgetsPanelControls }) {
         />
       ))}
       <PanelCard
+        busy={uploading}
         category="TSX file"
         icon={UploadSimpleIcon}
-        label={uploading ? "Uploading…" : "Upload widget"}
+        label={uploading ? "Uploading" : "Upload widget"}
         onClick={onUpload}
       />
     </SidePanel>

@@ -54,6 +54,7 @@ import {
   ItemContent,
   ItemTitle,
 } from "@/components/ui/item";
+import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DECK_LIMIT_MESSAGE, MAX_DECKS_PER_USER } from "@/lib/deck-limits";
 import type { CanvasBox, Deck } from "@/lib/decks";
@@ -98,6 +99,8 @@ export type WriteViewMode = "editor" | "layout";
  * Layout view's toolbar). Edits save on their own, so there is no Save.
  */
 export interface DeckActionsControls {
+  /** A new deck is being created. */
+  creatingDeck: boolean;
   /**
    * True while the deck has no markdown sections and no slides: Layout
    * arranges sections, so there is nothing to open it for yet.
@@ -305,6 +308,50 @@ function withUpdatedNavigationKey(
     ...keybinds,
     prevKey: pendingKey,
   };
+}
+
+/**
+ * Creates a deck: the same size and shape as the deck rows, with + where
+ * they have a chevron, in the default (filled) button colours. While the
+ * deck is being created it says so, with a spinner in place of the +.
+ */
+function NewDeckButton({
+  atDeckLimit,
+  creating,
+  onNewDeck,
+}: {
+  atDeckLimit: boolean;
+  creating: boolean;
+  onNewDeck: () => void | Promise<void>;
+}) {
+  return (
+    <Item
+      asChild
+      className="gap-1 border-primary bg-primary p-0.5 text-primary-foreground transition-colors hover:bg-primary/80 disabled:pointer-events-none disabled:opacity-50"
+      size="xs"
+      variant="outline"
+    >
+      <button
+        disabled={atDeckLimit || creating}
+        onClick={() => {
+          onNewDeck();
+        }}
+        title={atDeckLimit ? DECK_LIMIT_MESSAGE : undefined}
+        type="button"
+      >
+        <ItemContent className="min-w-0">
+          <ItemTitle className="w-full max-w-full truncate px-2 py-0.5 font-medium text-xs">
+            {creating ? "Creating Deck" : "Create New Deck"}
+          </ItemTitle>
+        </ItemContent>
+        <ItemActions>
+          <span className="flex size-6 shrink-0 items-center justify-center">
+            {creating ? <Spinner className="size-3" /> : <PlusIcon size={12} />}
+          </span>
+        </ItemActions>
+      </button>
+    </Item>
+  );
 }
 
 /** Says why Create New Deck is disabled once the account hits the cap. */
@@ -579,35 +626,12 @@ export function DeckSidebar({
           onChange={actions.onViewModeChange}
           value={actions.viewMode}
         />
-        {/* Same size and shape as the deck rows below, with + where they
-            have a chevron, in the default (filled) button colours. */}
         <div className="px-2 pt-2">
-          <Item
-            asChild
-            className="gap-1 border-primary bg-primary p-0.5 text-primary-foreground transition-colors hover:bg-primary/80 disabled:pointer-events-none disabled:opacity-50"
-            size="xs"
-            variant="outline"
-          >
-            <button
-              disabled={atDeckLimit}
-              onClick={() => {
-                actions.onNewDeck();
-              }}
-              title={atDeckLimit ? DECK_LIMIT_MESSAGE : undefined}
-              type="button"
-            >
-              <ItemContent className="min-w-0">
-                <ItemTitle className="w-full max-w-full truncate px-2 py-0.5 font-medium text-xs">
-                  Create New Deck
-                </ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <span className="flex size-6 shrink-0 items-center justify-center">
-                  <PlusIcon size={12} />
-                </span>
-              </ItemActions>
-            </button>
-          </Item>
+          <NewDeckButton
+            atDeckLimit={atDeckLimit}
+            creating={actions.creatingDeck}
+            onNewDeck={actions.onNewDeck}
+          />
           <DeckLimitNote atLimit={atDeckLimit} />
         </div>
         <div className="no-scrollbar min-h-0 flex-1 overflow-auto px-2 pt-1 pb-2">

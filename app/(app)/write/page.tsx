@@ -159,6 +159,7 @@ export default function WritePage() {
     useState(false);
   const [saving, setSaving] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [creatingDeck, setCreatingDeck] = useState(false);
   const [widgetUploading, setWidgetUploading] = useState(false);
   const [notesDialogOpen, setNotesDialogOpen] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
@@ -256,6 +257,7 @@ export default function WritePage() {
   async function handleNewDeck(templateId?: string) {
     const template = templateId ? getDeckTemplate(templateId) : undefined;
     flushMdxSave();
+    setCreatingDeck(true);
     try {
       const deck = unwrapActionResult(
         await createDeckAction(
@@ -270,6 +272,8 @@ export default function WritePage() {
       toast.error(
         err instanceof Error ? err.message : "Failed to create deck."
       );
+    } finally {
+      setCreatingDeck(false);
     }
   }
 
@@ -1028,14 +1032,11 @@ export default function WritePage() {
 
   // What the old top bar held, now in the sidebar.
   const deckActions: DeckActionsControls = {
-    onNewDeck: () =>
-      style.guard(() => {
-        handleNewDeck().catch(() => undefined);
-      }),
+    creatingDeck,
+    // Each resolves once the deck exists, so its button can show a spinner.
+    onNewDeck: () => style.guard(() => handleNewDeck()),
     onNewDeckFromTemplate: (templateId) =>
-      style.guard(() => {
-        handleNewDeck(templateId).catch(() => undefined);
-      }),
+      style.guard(() => handleNewDeck(templateId)),
     layoutLocked,
     onPresent: handlePresent,
     onViewModeChange: (next) => {

@@ -29,6 +29,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   getSlideTransition,
   type SlideTransitionId,
@@ -453,8 +454,12 @@ export function WriteLayoutPane({
                   onClick={actions.onPresent}
                   size="sm"
                 >
-                  {actions.presenting ? "Opening…" : "Present"}
-                  <PresentationIcon data-icon="inline-end" />
+                  {actions.presenting ? "Opening" : "Present"}
+                  {actions.presenting ? (
+                    <Spinner data-icon="inline-end" />
+                  ) : (
+                    <PresentationIcon data-icon="inline-end" />
+                  )}
                 </Button>
               ) : undefined
             }

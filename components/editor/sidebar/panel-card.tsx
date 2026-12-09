@@ -2,6 +2,7 @@
 
 import type { Icon } from "@phosphor-icons/react";
 import type { DragEvent } from "react";
+import { Spinner } from "@/components/ui/spinner";
 
 const CARD_CLASSES =
   "flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left transition-colors";
@@ -12,6 +13,8 @@ const TONE_CLASSES = {
 } as const;
 
 interface PanelCardBaseProps {
+  /** Waiting on the server: a spinner takes the icon's place. */
+  busy?: boolean;
   /** Small grey line above the label, like the role on a Fonts row. */
   category: string;
   /** Leave out for a text-only card, like a template. */
@@ -39,10 +42,11 @@ interface PanelCardLinkProps extends PanelCardBaseProps {
 export type PanelCardProps = PanelCardButtonProps | PanelCardLinkProps;
 
 function PanelCardContent({
+  busy,
   category,
   icon: CardIcon,
   label,
-}: Pick<PanelCardBaseProps, "category" | "icon" | "label">) {
+}: Pick<PanelCardBaseProps, "busy" | "category" | "icon" | "label">) {
   return (
     <>
       <span className="min-w-0">
@@ -51,7 +55,8 @@ function PanelCardContent({
         </span>
         <span className="block truncate font-medium text-xs">{label}</span>
       </span>
-      {CardIcon && (
+      {busy && <Spinner className="shrink-0 text-muted-foreground" />}
+      {!busy && CardIcon && (
         <CardIcon
           aria-hidden
           className="shrink-0 text-muted-foreground"
@@ -67,7 +72,7 @@ function PanelCardContent({
  * panel's rows: a grey category over the label, an icon on the right.
  */
 export function PanelCard(props: PanelCardProps) {
-  const { category, icon, label, title, tone = "default" } = props;
+  const { busy, category, icon, label, title, tone = "default" } = props;
   const cardClasses = `${CARD_CLASSES} ${TONE_CLASSES[tone]}`;
   if (props.href !== undefined) {
     return (
@@ -86,13 +91,19 @@ export function PanelCard(props: PanelCardProps) {
     <button
       aria-label={title}
       className={`${cardClasses} ${props.onDragStart ? "cursor-grab active:cursor-grabbing" : ""}`}
+      disabled={busy}
       draggable={Boolean(props.onDragStart)}
       onClick={props.onClick}
       onDragStart={props.onDragStart}
       title={title}
       type="button"
     >
-      <PanelCardContent category={category} icon={icon} label={label} />
+      <PanelCardContent
+        busy={busy}
+        category={category}
+        icon={icon}
+        label={label}
+      />
     </button>
   );
 }

@@ -49,7 +49,14 @@ interface UseStyleDraftOptions {
   typography: DeckTypography;
 }
 
-type StyleSwitch = (committedSlides: SlideLayout[]) => void;
+type StyleSwitch = (committedSlides: SlideLayout[]) => void | Promise<void>;
+
+interface PendingStyleSwitch {
+  cancel: () => void;
+  run: (committedSlides: SlideLayout[]) => Promise<void>;
+  /** Set once Save, Discard or Cancel has handled it. */
+  settled: boolean;
+}
 
 /**
  * Fonts and transitions being tried for the deck, or for one slide on top of
@@ -76,9 +83,9 @@ export function useStyleDraft({
     draft: StyleDraft;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [pendingSwitch, setPendingSwitch] = useState<{
-    run: StyleSwitch;
-  } | null>(null);
+  const [pendingSwitch, setPendingSwitch] = useState<PendingStyleSwitch | null>(
+    null
+  );
 
   const draft = stored?.deckId === activeDeckId ? stored.draft : null;
   const dirty = draft ? isStyleDraftDirty(draft) : false;
@@ -208,19 +215,46 @@ export function useStyleDraft({
   /**
    * Runs an action that moves to another deck, slide or view, asking first
    * when there are unsaved changes. slideDraftOnly: the action keeps the deck
-   * as the target, so only a slide's draft needs settling.
+   * as the target, so only a slide's draft needs settling. Resolves once the
+   * action has finished, or straight away if the user cancels.
    */
-  function guard(run: StyleSwitch, options?: { slideDraftOnly?: boolean }) {
+  async function guard(
+    run: StyleSwitch,
+    options?: { slideDraftOnly?: boolean }
+  ): Promise<void> {
     if (!draft || (options?.slideDraftOnly && !slideDraftId)) {
-      run(slides);
+      await run(slides);
       return;
     }
     if (!dirty) {
       setDraft(null);
-      run(slides);
+      await run(slides);
       return;
     }
-    setPendingSwitch({ run });
+    await new Promise<void>((resolve) => {
+      setPendingSwitch({
+        run: async (committedSlides) => {
+          try {
+            await run(committedSlides);
+          } finally {
+            resolve();
+          }
+        },
+        settled: false,
+        cancel: resolve,
+      });
+    });
+  }
+
+  /** Takes the pending action out of the dialog so it runs or cancels once. */
+  function takePendingSwitch() {
+    const pending = pendingSwitch;
+    if (!pending || pending.settled) {
+      return null;
+    }
+    pending.settled = true;
+    setPendingSwitch(null);
+    return pending;
   }
 
   const controls: StyleDraftControls = {
@@ -232,16 +266,18 @@ export function useStyleDraft({
   };
 
   const dialog = {
-    onCancel: () => setPendingSwitch(null),
+    // Save and Discard also close the dialog, which calls onCancel after
+    // them; by then the action is taken, so it isn't cancelled too.
+    onCancel: () => takePendingSwitch()?.cancel(),
     onDiscard: () => {
-      setPendingSwitch(null);
+      const pending = takePendingSwitch();
       setDraft(null);
-      pendingSwitch?.run(slides);
+      pending?.run(slides).catch(() => undefined);
     },
     onSave: () => {
-      setPendingSwitch(null);
+      const pending = takePendingSwitch();
       commit()
-        .then((committedSlides) => pendingSwitch?.run(committedSlides))
+        .then((committedSlides) => pending?.run(committedSlides))
         .catch(() => undefined);
     },
     open: pendingSwitch !== null,

@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Spinner } from "@/components/ui/spinner";
 import { DECK_LIMIT_MESSAGE } from "@/lib/deck-limits";
 import { DECK_TEMPLATES, type DeckTemplate } from "@/lib/deck-templates";
 
@@ -94,7 +95,8 @@ export function TemplatesPanel({
                 await createFromPendingTemplate();
               }}
             >
-              {creating ? "Creating..." : "Create Deck"}
+              {creating ? "Creating" : "Create Deck"}
+              {creating && <Spinner data-icon="inline-end" />}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

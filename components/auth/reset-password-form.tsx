@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
 
 const PASSWORD_MIN_LENGTH = 8;
@@ -118,7 +119,8 @@ export function ResetPasswordForm() {
       )}
 
       <Button className="w-full" disabled={loading} type="submit">
-        {loading ? "Saving…" : "Set New Password"}
+        {loading ? "Saving" : "Set New Password"}
+        {loading && <Spinner data-icon="inline-end" />}
       </Button>
     </form>
   );

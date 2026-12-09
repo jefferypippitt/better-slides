@@ -19,6 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { STATIC_TEXT_MAX_LENGTH } from "@/lib/deck-limits";
 import type { Deck } from "@/lib/decks";
 import { extractTweetId, extractYoutubeId } from "@/lib/embeds";
@@ -781,7 +782,8 @@ export function DeckSidebarDialogs({
               }}
               variant="destructive"
             >
-              {deletingAllDecks ? "Deleting..." : "Delete All"}
+              {deletingAllDecks ? "Deleting" : "Delete All"}
+              {deletingAllDecks && <Spinner data-icon="inline-end" />}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -834,7 +836,8 @@ export function DeckSidebarDialogs({
               onClick={handleDeleteAccount}
               variant="destructive"
             >
-              {deletingAccount ? "Deleting..." : "Delete Account"}
+              {deletingAccount ? "Deleting" : "Delete Account"}
+              {deletingAccount && <Spinner data-icon="inline-end" />}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
