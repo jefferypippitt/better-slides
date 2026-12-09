@@ -6,6 +6,12 @@ import { Spinner } from "@/components/ui/spinner";
 
 const CARD_CLASSES =
   "flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left transition-colors";
+/**
+ * A card without a category keeps the height of one with it (10px category
+ * line + 12px label + padding and border = 45px), so every card in a panel
+ * matches the Fonts rows.
+ */
+const NO_CATEGORY_CLASSES = "min-h-11.25";
 const TONE_CLASSES = {
   default: "hover:bg-accent/30",
   warning:
@@ -16,10 +22,12 @@ interface PanelCardBaseProps {
   /** Waiting on the server: a spinner takes the icon's place. */
   busy?: boolean;
   /** Small grey line above the label, like the role on a Fonts row. */
-  category: string;
+  category?: string;
   /** Leave out for a text-only card, like a template. */
   icon?: Icon;
   label: string;
+  /** The current choice in a pick-one list, like the active editor theme. */
+  selected?: boolean;
   /** Accessible name when the label alone is not enough, e.g. "Add Image". */
   title?: string;
   /** "warning" marks something to fix, like a widget still to upload. */
@@ -50,9 +58,11 @@ function PanelCardContent({
   return (
     <>
       <span className="min-w-0">
-        <span className="block truncate text-[10px] text-muted-foreground">
-          {category}
-        </span>
+        {category && (
+          <span className="block truncate text-[10px] text-muted-foreground">
+            {category}
+          </span>
+        )}
         <span className="block truncate font-medium text-xs">{label}</span>
       </span>
       {busy && <Spinner className="shrink-0 text-muted-foreground" />}
@@ -72,8 +82,17 @@ function PanelCardContent({
  * panel's rows: a grey category over the label, an icon on the right.
  */
 export function PanelCard(props: PanelCardProps) {
-  const { busy, category, icon, label, title, tone = "default" } = props;
-  const cardClasses = `${CARD_CLASSES} ${TONE_CLASSES[tone]}`;
+  const {
+    busy,
+    category,
+    icon,
+    label,
+    selected,
+    title,
+    tone = "default",
+  } = props;
+  const toneClasses = selected ? "bg-accent/60" : TONE_CLASSES[tone];
+  const cardClasses = `${CARD_CLASSES} ${toneClasses} ${category ? "" : NO_CATEGORY_CLASSES}`;
   if (props.href !== undefined) {
     return (
       <a
@@ -90,6 +109,7 @@ export function PanelCard(props: PanelCardProps) {
   return (
     <button
       aria-label={title}
+      aria-pressed={selected}
       className={`${cardClasses} ${props.onDragStart ? "cursor-grab active:cursor-grabbing" : ""}`}
       disabled={busy}
       draggable={Boolean(props.onDragStart)}

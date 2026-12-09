@@ -19,54 +19,15 @@ import { highlightTree, tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";
+import { useEditorTheme } from "@/hooks/use-editor-theme";
+import {
+  type EditorColors,
+  type EditorThemeId,
+  getEditorTheme,
+} from "@/lib/editor-themes";
 import { buildStarterDeck, fillStarterDeck } from "@/lib/starter-deck";
 
-/**
- * Colours from the Vercel VS Code theme
- * (github.com/aurorascharff/vercel-vscode-docs-theme), mapped onto
- * CodeMirror's markdown, YAML and HTML tags.
- */
-interface VercelColors {
-  /** Purple: headings and HTML attribute names. */
-  accent: string;
-  /** Blue: inline and fenced code, and code-block languages. */
-  code: string;
-  cursor: string;
-  /** Green: links, URLs, front-matter values and HTML tags. */
-  green: string;
-  /** Grey: markdown marks (#, **, -, `), `---` fences, quotes, comments. */
-  muted: string;
-  /** Pink: bold text and front-matter keys. */
-  pink: string;
-  selection: string;
-  text: string;
-}
-
-const VERCEL_DARK: VercelColors = {
-  text: "#eeeeee",
-  muted: "#a0a0a0",
-  accent: "#c473fc",
-  pink: "#ff4d8d",
-  green: "#00c45c",
-  code: "#47a8ff",
-  cursor: "#eeeeee",
-  selection: "#1f3e70",
-};
-
-// Vercel Light's pink (#d6336c) and blue (#0070f3) are tuned for pure white;
-// these are a shade deeper so they still reach 4.5:1 on --editor-surface.
-const VERCEL_LIGHT: VercelColors = {
-  text: "#171717",
-  muted: "#6b7280",
-  accent: "#7c3aed",
-  pink: "#d02f66",
-  green: "#067a3d",
-  code: "#006be8",
-  cursor: "#171717",
-  selection: "#d1e5ff",
-};
-
-function markdownHighlightStyle(c: VercelColors): HighlightStyle {
+function markdownHighlightStyle(c: EditorColors): HighlightStyle {
   return HighlightStyle.define([
     { tag: t.heading, color: c.accent, fontWeight: "bold" },
     { tag: t.strong, color: c.pink, fontWeight: "bold" },
@@ -95,7 +56,7 @@ function markdownHighlightStyle(c: VercelColors): HighlightStyle {
 
 // Front matter only: YAML values are tagged `content`, the same tag as
 // markdown paragraphs, so they are coloured inside the YAML block alone.
-function frontmatterHighlightStyle(c: VercelColors): HighlightStyle {
+function frontmatterHighlightStyle(c: EditorColors): HighlightStyle {
   return HighlightStyle.define(
     [
       { tag: t.definition(t.propertyName), color: c.pink },
@@ -109,7 +70,7 @@ function frontmatterHighlightStyle(c: VercelColors): HighlightStyle {
 // Backgrounds come from --editor-surface in globals.css (one tint lighter than
 // the app's --background), shared with the slide previews.
 function createModeTheme(
-  c: VercelColors,
+  c: EditorColors,
   dark: boolean,
   highlighters: readonly HighlightStyle[]
 ): Extension {
@@ -123,7 +84,10 @@ function createModeTheme(
         "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
           { backgroundColor: c.selection },
         ".cm-selectionMatch": { backgroundColor: `${c.selection}80` },
-        ".cm-activeLine": { backgroundColor: "transparent" },
+        // The whole active line is shaded, matching its gutter number.
+        ".cm-activeLine": {
+          backgroundColor: "var(--editor-surface-active)",
+        },
         ".cm-gutters": {
           backgroundColor: "var(--editor-surface)",
           color: "#a0a0a0",
@@ -137,10 +101,11 @@ function createModeTheme(
         ".cm-placeholder": { color: c.text, opacity: "0.6" },
         // Line 1 holds the whole hint, so its active-line band would cover
         // every hint line; mark just the first number instead.
-        ".cm-activeLineGutter:has(.cm-hintLineNumbers)": {
-          backgroundColor: "transparent",
-          color: "inherit",
-        },
+        ".cm-activeLine:has(.cm-placeholder), .cm-activeLineGutter:has(.cm-hintLineNumbers)":
+          {
+            backgroundColor: "transparent",
+            color: "inherit",
+          },
         ".cm-hintLineNumbers > :first-child": { color: c.text },
       },
       { dark }
@@ -153,28 +118,39 @@ function createModeTheme(
 // fences highlight the same way instead of as a rule + setext heading.
 const markdownWithFrontmatter = yamlFrontmatter({ content: markdown() });
 
-// One instance per mode: the editor mounts their CSS classes, and the
-// placeholder reuses the same classes.
-const DARK_HIGHLIGHTERS = [
-  frontmatterHighlightStyle(VERCEL_DARK),
-  markdownHighlightStyle(VERCEL_DARK),
-] as const;
-const LIGHT_HIGHLIGHTERS = [
-  frontmatterHighlightStyle(VERCEL_LIGHT),
-  markdownHighlightStyle(VERCEL_LIGHT),
-] as const;
+interface ModeSetup {
+  extensions: readonly Extension[];
+  highlighters: readonly HighlightStyle[];
+}
 
-// Long lines wrap at the editor edge instead of running off to the right.
-const darkExtensions = [
-  markdownWithFrontmatter,
-  EditorView.lineWrapping,
-  createModeTheme(VERCEL_DARK, true, DARK_HIGHLIGHTERS),
-];
-const lightExtensions = [
-  markdownWithFrontmatter,
-  EditorView.lineWrapping,
-  createModeTheme(VERCEL_LIGHT, false, LIGHT_HIGHLIGHTERS),
-];
+// One instance per theme and mode, built on first use: the editor mounts
+// their CSS classes, and the placeholder reuses the same classes. Long lines
+// wrap at the editor edge instead of running off to the right.
+const modeSetups = new Map<string, ModeSetup>();
+
+function getModeSetup(themeId: EditorThemeId, dark: boolean): ModeSetup {
+  const key = `${themeId}:${dark ? "dark" : "light"}`;
+  const cached = modeSetups.get(key);
+  if (cached) {
+    return cached;
+  }
+  const theme = getEditorTheme(themeId);
+  const colors = dark ? theme.dark : theme.light;
+  const highlighters = [
+    frontmatterHighlightStyle(colors),
+    markdownHighlightStyle(colors),
+  ];
+  const setup: ModeSetup = {
+    highlighters,
+    extensions: [
+      markdownWithFrontmatter,
+      EditorView.lineWrapping,
+      createModeTheme(colors, dark, highlighters),
+    ],
+  };
+  modeSetups.set(key, setup);
+  return setup;
+}
 
 const HINT_PARSE_TIMEOUT_MS = 50;
 
@@ -290,6 +266,8 @@ interface MdxEditorProps {
 export function MdxEditor({ value, onChange }: MdxEditorProps) {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === "light";
+  const themeId = useEditorTheme();
+  const modeSetup = getModeSetup(themeId, !isLight);
   // Today's date, fixed for as long as the editor is open.
   const starterDeck = useMemo(() => buildStarterDeck(new Date()), []);
   const emptyEditorHintText = useMemo(
@@ -297,20 +275,16 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
     [starterDeck]
   );
   const emptyEditorHint = useMemo(
-    () =>
-      renderHighlightedHint(
-        emptyEditorHintText,
-        isLight ? LIGHT_HIGHLIGHTERS : DARK_HIGHLIGHTERS
-      ),
-    [emptyEditorHintText, isLight]
+    () => renderHighlightedHint(emptyEditorHintText, modeSetup.highlighters),
+    [emptyEditorHintText, modeSetup]
   );
   const extensions = useMemo(
     () => [
-      ...(isLight ? lightExtensions : darkExtensions),
+      ...modeSetup.extensions,
       hintLineNumbers(emptyEditorHintText.split("\n").length),
       fillStarterOnTab(starterDeck),
     ],
-    [emptyEditorHintText, isLight, starterDeck]
+    [emptyEditorHintText, modeSetup, starterDeck]
   );
 
   return (

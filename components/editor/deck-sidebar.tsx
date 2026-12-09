@@ -32,6 +32,10 @@ import {
   TemplatesPanel,
 } from "@/components/editor/sidebar/templates-panel";
 import {
+  THEMES_PANEL_ID,
+  ThemesPanel,
+} from "@/components/editor/sidebar/themes-panel";
+import {
   TRANSITIONS_PANEL_ID,
   TransitionsPanel,
   type TransitionsPanelControls,
@@ -78,6 +82,7 @@ type SidebarPanel =
   | "fonts"
   | "transitions"
   | "templates"
+  | "themes"
   | "deck";
 
 /** The Notes row opens the selected slide's notes dialog, not a panel. */
@@ -367,8 +372,9 @@ function DeckLimitNote({ atLimit }: { atLimit: boolean }) {
 }
 
 /**
- * The Write view's "Delete All Decks" row, under Fonts. It only opens the
- * confirm dialog. Row-sized, in the Button destructive variant's colours.
+ * The Write view's "Delete All Decks" row, last in the list, under Editor
+ * Themes. It only opens the confirm dialog. Row-sized, in the Button
+ * destructive variant's colours.
  */
 function DeleteAllDecksRow({
   canDelete,
@@ -408,6 +414,32 @@ function DeleteAllDecksRow({
         </ItemActions>
       </button>
     </Item>
+  );
+}
+
+/**
+ * The Write view's "Editor Themes" row, just above Delete All Decks. Themes
+ * colour the markdown editor, which only Write has, so Layout hides it.
+ */
+function EditorThemesRow({
+  onToggle,
+  open,
+  viewMode,
+}: {
+  onToggle: () => void;
+  open: boolean;
+  viewMode: WriteViewMode;
+}) {
+  if (viewMode !== "editor") {
+    return null;
+  }
+  return (
+    <PanelToggleRow
+      label="Editor Themes"
+      onToggle={onToggle}
+      open={open}
+      panelId={THEMES_PANEL_ID}
+    />
   );
 }
 
@@ -601,8 +633,8 @@ export function DeckSidebar({
     openPanel === "widgets" && showElementActions && Boolean(widgets);
   // Presenter tools need a saved deck: the notes window and QR use its id.
   const presenterPanelOpen = openPanel === "presenter" && Boolean(activeDeckId);
-  const templatesPanelOpen =
-    openPanel === "templates" && actions.viewMode === "editor";
+  const writeView = actions.viewMode === "editor";
+  const templatesPanelOpen = writeView && openPanel === "templates";
   // The server enforces the cap; this only saves a pointless request.
   const atDeckLimit = decks.length >= MAX_DECKS_PER_USER;
 
@@ -658,8 +690,8 @@ export function DeckSidebar({
 
         <div className="border-t px-2 py-2">
           <div className="pb-2">
-            {/* Layout's rows, then Write's, then Fonts: the one row both
-                views have stays last, so the bottom of the list never moves. */}
+            {/* Layout's rows or Templates, then Fonts (both views), then
+                Write's Editor Themes and, last, Delete All Decks. */}
             {showElementActions && (
               <>
                 <PanelToggleRow
@@ -708,7 +740,7 @@ export function DeckSidebar({
             )}
             {/* Writing from an example is a Write-view job, so Layout
                 hides it. */}
-            {actions.viewMode === "editor" && (
+            {writeView && (
               <PanelToggleRow
                 label="Templates"
                 onToggle={() => togglePanel("templates")}
@@ -716,6 +748,17 @@ export function DeckSidebar({
                 panelId={TEMPLATES_PANEL_ID}
               />
             )}
+            <PanelToggleRow
+              label="Fonts"
+              onToggle={() => togglePanel("fonts")}
+              open={openPanel === "fonts"}
+              panelId={TYPESET_PANEL_ID}
+            />
+            <EditorThemesRow
+              onToggle={() => togglePanel("themes")}
+              open={openPanel === "themes"}
+              viewMode={actions.viewMode}
+            />
             <DeleteAllDecksRow
               canDelete={Boolean(onDeleteAllDecks)}
               deckCount={decks.length}
@@ -724,12 +767,6 @@ export function DeckSidebar({
                 setDeleteAllDecksDialogOpen(true);
               }}
               viewMode={actions.viewMode}
-            />
-            <PanelToggleRow
-              label="Fonts"
-              onToggle={() => togglePanel("fonts")}
-              open={openPanel === "fonts"}
-              panelId={TYPESET_PANEL_ID}
             />
           </div>
           <div className="-mx-2 mt-2 border-t pt-2">
@@ -803,6 +840,9 @@ export function DeckSidebar({
           onUseTemplate={actions.onNewDeckFromTemplate}
         />
       )}
+
+      {/* Switching to Layout closes it, like every Write-only panel. */}
+      <ThemesPanel open={openPanel === "themes"} />
 
       {openPanel === "keybinds" && (
         <NavigationKeybindsPanel
