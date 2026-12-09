@@ -65,6 +65,7 @@ export function WriteSpeakerNotesDialog({
         {slide && (
           <InputGroup className="h-auto">
             <InputGroupAddon align="block-start" className="border-b">
+              <InputGroupText>Speech To Text</InputGroupText>
               <InputGroupButton
                 aria-label={
                   dictatingNotes
@@ -99,7 +100,7 @@ export function WriteSpeakerNotesDialog({
                 </InputGroupText>
               )}
               <InputGroupText
-                className={nearLimit ? "text-destructive" : undefined}
+                className={nearLimit ? "text-destructive text-xs" : "text-xs"}
               >
                 {notes.length} / {notesMaxLength}
               </InputGroupText>
