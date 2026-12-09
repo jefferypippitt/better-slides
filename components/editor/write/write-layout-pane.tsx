@@ -2,6 +2,7 @@
 
 import {
   ArrowsLeftRightIcon,
+  GradientIcon,
   Plus,
   PresentationIcon,
 } from "@phosphor-icons/react";
@@ -21,6 +22,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  getSlideShaderLabel,
+  type SlideBackground,
+  type SlideShaderId,
+} from "@/lib/deck-shaders";
 import {
   getSlideTransition,
   type SlideTransitionId,
@@ -101,6 +107,20 @@ function SlideTransitionSticker({
   );
 }
 
+/**
+ * A small shader sticker under a slide thumbnail, for slides with their own
+ * animated background. Hovering it names the shader.
+ */
+function SlideShaderSticker({ shader }: { shader: SlideShaderId }) {
+  const label = getSlideShaderLabel(shader);
+  return (
+    <span className={STICKER_CLASSES} title={`Shader: ${label}`}>
+      <GradientIcon aria-hidden size={10} />
+      <span className="sr-only">Background: {label}</span>
+    </span>
+  );
+}
+
 /** What a slide's own typography changes, e.g. "Heading: Lora, Size". */
 function describeTypographyOverride(typography: TypographyOverride): string {
   const parts: string[] = [];
@@ -147,7 +167,7 @@ function SlideTypographySticker({
 
 /**
  * The row of stickers under a slide's name: what the slide sets for itself
- * (typography, transition) and what it carries (notes, TSX widgets).
+ * (typography, transition, shader) and what it carries (notes, TSX widgets).
  */
 function SlideStickers({ slide }: { slide: SlideLayout }) {
   const widgetNames = getWidgetBoxNames(slide.canvasLayout);
@@ -156,7 +176,7 @@ function SlideStickers({ slide }: { slide: SlideLayout }) {
   const hasTransition =
     Boolean(slide.transition) && slide.transition !== "none";
   if (
-    !(slide.typography || hasTransition || hasNotes) &&
+    !(slide.typography || hasTransition || slide.shader || hasNotes) &&
     widgetNames.length === 0
   ) {
     return null;
@@ -169,6 +189,7 @@ function SlideStickers({ slide }: { slide: SlideLayout }) {
       {hasTransition && slide.transition && (
         <SlideTransitionSticker transition={slide.transition} />
       )}
+      {slide.shader && <SlideShaderSticker shader={slide.shader} />}
       {hasNotes && <SlideNotesSticker notes={slide.speakerNotes ?? ""} />}
       {widgetNames.length > 0 && <SlideWidgetSticker names={widgetNames} />}
     </div>
@@ -176,8 +197,8 @@ function SlideStickers({ slide }: { slide: SlideLayout }) {
 }
 
 /**
- * Clears what slides set for themselves: transitions, typography and speaker
- * notes, on every slide and for the deck. Notes are the presenter's own
+ * Clears what slides set for themselves: transitions, shaders, typography
+ * and speaker notes, on every slide and for the deck. Notes are the presenter's own
  * writing, so it asks first.
  */
 function ResetAllSlidesButton({
@@ -194,7 +215,7 @@ function ResetAllSlidesButton({
           className="w-full"
           disabled={disabled}
           size="sm"
-          title="Clear transitions, fonts and notes on every slide"
+          title="Clear transitions, shaders, fonts and notes on every slide"
           variant="outline"
         >
           Reset All
@@ -204,9 +225,9 @@ function ResetAllSlidesButton({
         <AlertDialogHeader>
           <AlertDialogTitle>Reset all slides?</AlertDialogTitle>
           <AlertDialogDescription>
-            Every slide goes back to the default transition and fonts, and all
-            speaker notes are deleted. Slide layouts are kept. This cannot be
-            undone.
+            Every slide goes back to the default transition, shader and fonts,
+            and all speaker notes are deleted. Slide layouts are kept. This
+            cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -226,8 +247,10 @@ interface WriteLayoutPaneProps {
   activeDeckId: string | null;
   activeSlide: SlideLayout | undefined;
   activeSlideIndex: number;
-  /** Whether any slide or the deck has a transition, fonts or notes to clear. */
+  /** Whether any slide or the deck has a transition, shader, fonts or notes to clear. */
   canResetAllSlides: boolean;
+  /** The selected slide's background: its own shader, else the deck's. */
+  canvasShader: SlideBackground;
   /** Typography shown on the canvas: the saved one plus any hover preview. */
   canvasTypography: DeckTypography;
   deckWidgets: Deck["widgets"];
@@ -239,7 +262,7 @@ interface WriteLayoutPaneProps {
   /** Points the Fonts panel back at the whole deck. */
   onEditDeckTypography: () => void;
   onLayoutChange: (canvasLayout: SlideLayout["canvasLayout"]) => void;
-  /** Clears transitions, typography and notes on every slide and the deck. */
+  /** Clears transitions, shaders, typography and notes on every slide and the deck. */
   onResetAllSlides: () => void;
   onSelectSlide: (index: number) => void;
   slides: SlideLayout[];
@@ -250,6 +273,7 @@ interface WriteLayoutPaneProps {
 
 export function WriteLayoutPane({
   actions,
+  canvasShader,
   canvasTypography,
   activeDeckId,
   activeSlide,
@@ -385,6 +409,8 @@ export function WriteLayoutPane({
             mdx={mdx}
             onLayoutChange={onLayoutChange}
             qrPath={activeDeckId ? `/api/notes-qr/${activeDeckId}` : undefined}
+            shader={canvasShader.shader}
+            shaderSettings={canvasShader.settings}
             showSectionsSidebar
             toolbarEnd={
               activeDeckId ? (

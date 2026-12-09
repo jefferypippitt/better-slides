@@ -7,6 +7,7 @@ import {
   ShuffleIcon,
 } from "@phosphor-icons/react";
 import { Fragment, useState } from "react";
+import { PANEL_ACTIONS_CLASSES } from "@/components/editor/sidebar/panel-card";
 import {
   SaveStyleButton,
   type StyleDraftControls,
@@ -335,7 +336,7 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
       </div>
 
       {/* Shuffle and Reset All change the preview; Save keeps it. */}
-      <div className="flex flex-col gap-1.5 border-t p-2">
+      <div className={PANEL_ACTIONS_CLASSES}>
         <Button
           disabled={allLocked}
           onClick={shuffle}

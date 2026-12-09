@@ -1,18 +1,28 @@
+import {
+  isSameShaderSettings,
+  type ShaderSettings,
+  type SlideShaderId,
+} from "@/lib/deck-shaders";
 import type { SlideTransitionId } from "@/lib/deck-transitions";
 import { TYPESET_SETTINGS, type TypographyOverride } from "@/lib/deck-typeset";
 
 /**
- * Unsaved font and transition changes for one target: the whole deck, or one
+ * Unsaved font, transition and shader changes for one target: the whole deck, or one
  * slide on top of the deck. Shuffles, picks and resets change the draft; only
  * Save writes it, and Discard goes back to what is saved.
  */
 
-/** Fonts and transition for a target. For the deck both are always set. */
+/** Fonts, transition and shader for a target. For the deck all are set. */
 export interface StyleSnapshot {
+  /** Deck only: every slide drops its own shader and follows the deck. */
+  clearSlideShaders?: boolean;
   /** Deck only: every slide drops its own transition and follows the deck. */
   clearSlideTransitions?: boolean;
   /** Deck only: every slide drops its own fonts and follows the deck. */
   clearSlideTypography?: boolean;
+  shader: SlideShaderId | undefined;
+  /** The shader playground's settings for this target. */
+  shaderSettings: ShaderSettings | undefined;
   transition: SlideTransitionId | undefined;
   typography: TypographyOverride | undefined;
 }
@@ -40,7 +50,10 @@ export function isSameStyleSnapshot(
 ): boolean {
   return (
     a.transition === b.transition &&
+    a.shader === b.shader &&
+    isSameShaderSettings(a.shaderSettings, b.shaderSettings) &&
     Boolean(a.clearSlideTransitions) === Boolean(b.clearSlideTransitions) &&
+    Boolean(a.clearSlideShaders) === Boolean(b.clearSlideShaders) &&
     Boolean(a.clearSlideTypography) === Boolean(b.clearSlideTypography) &&
     TYPESET_SETTINGS.every(
       (setting) => a.typography?.[setting] === b.typography?.[setting]
@@ -72,11 +85,13 @@ export function isStyleDraftDirty(draft: StyleDraft): boolean {
 
 interface StyledSlide {
   id: string;
+  shader?: SlideShaderId;
+  shaderSettings?: ShaderSettings;
   transition?: SlideTransitionId;
   typography?: TypographyOverride;
 }
 
-/** The slides with one slide's fonts and transition set to the snapshot. */
+/** The slides with one slide's fonts, transition and shader set to the snapshot. */
 export function applyStyleToSlide<T extends StyledSlide>(
   slides: T[],
   slideId: string,
@@ -86,6 +101,8 @@ export function applyStyleToSlide<T extends StyledSlide>(
     slide.id === slideId
       ? {
           ...slide,
+          shader: snapshot.shader,
+          shaderSettings: snapshot.shaderSettings,
           transition: snapshot.transition,
           typography: snapshot.typography,
         }
@@ -98,32 +115,24 @@ export function applyDeckStyleToSlides<T extends StyledSlide>(
   slides: T[],
   snapshot: StyleSnapshot
 ): T[] {
-  const { clearSlideTransitions, clearSlideTypography } = snapshot;
-  if (!(clearSlideTransitions || clearSlideTypography)) {
+  const { clearSlideShaders, clearSlideTransitions, clearSlideTypography } =
+    snapshot;
+  if (!(clearSlideTransitions || clearSlideTypography || clearSlideShaders)) {
     return slides;
   }
   return slides.map((slide) => {
     const dropTransition = clearSlideTransitions && slide.transition;
     const dropTypography = clearSlideTypography && slide.typography;
-    if (!(dropTransition || dropTypography)) {
+    const dropShader = clearSlideShaders && slide.shader;
+    if (!(dropTransition || dropTypography || dropShader)) {
       return slide;
     }
     return {
       ...slide,
+      shader: dropShader ? undefined : slide.shader,
+      shaderSettings: dropShader ? undefined : slide.shaderSettings,
       transition: dropTransition ? undefined : slide.transition,
       typography: dropTypography ? undefined : slide.typography,
     };
   });
-}
-
-/** What a draft is for, as the user reads it: "the deck" or "Slide 3". */
-export function describeStyleTarget(
-  target: StyleTarget | undefined,
-  slides: readonly StyledSlide[]
-): string {
-  if (target?.kind !== "slide") {
-    return "the deck";
-  }
-  const index = slides.findIndex((slide) => slide.id === target.slideId);
-  return index >= 0 ? `Slide ${index + 1}` : "this slide";
 }

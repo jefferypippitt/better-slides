@@ -18,8 +18,10 @@ interface DeckSettingsPanelProps {
 
 /**
  * One deck's settings, opened from the chevron on its row in the deck list:
- * rename it, or delete it. Mount it with `key={deck.id}` so the name field
- * starts fresh for each deck.
+ * rename it, or delete it. The name field sits at the top; Rename Deck and
+ * Delete Deck sit at the bottom like every panel's actions. Enter or Rename
+ * Deck saves the name; Escape puts it back.
+ * Mount it with `key={deck.id}` so the name field starts fresh for each deck.
  */
 export function DeckSettingsPanel({
   deck,
@@ -28,24 +30,39 @@ export function DeckSettingsPanel({
 }: DeckSettingsPanelProps) {
   const [name, setName] = useState(deck.title);
 
+  const trimmed = name.trim();
+  const canRename = trimmed.length > 0 && trimmed !== deck.title;
+
   function commitRename() {
-    const next = name.trim();
-    if (next.length === 0) {
-      setName(deck.title);
-      return;
-    }
-    if (next !== deck.title) {
-      onRename(next);
+    if (canRename) {
+      onRename(trimmed);
     }
   }
 
   return (
-    <SidePanel id={DECK_SETTINGS_PANEL_ID} label={`${deck.title} settings`}>
+    <SidePanel
+      actions={
+        <>
+          <Button
+            disabled={!canRename}
+            onClick={commitRename}
+            size="sm"
+            variant="outline"
+          >
+            Rename Deck
+          </Button>
+          <Button onClick={onDelete} size="sm" variant="destructive">
+            Delete Deck
+          </Button>
+        </>
+      }
+      id={DECK_SETTINGS_PANEL_ID}
+      label={`${deck.title} settings`}
+    >
       <Input
         aria-label="Rename deck"
         className="h-7 px-1.5 font-medium text-xs"
         maxLength={DECK_TITLE_MAX_LENGTH}
-        onBlur={commitRename}
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
@@ -58,9 +75,6 @@ export function DeckSettingsPanel({
         placeholder="Deck name"
         value={name}
       />
-      <Button onClick={onDelete} size="sm" variant="destructive">
-        Delete Deck
-      </Button>
     </SidePanel>
   );
 }

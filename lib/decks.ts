@@ -6,6 +6,14 @@ import { db } from "./db";
 import { deck as deckTable, deckWidget as deckWidgetTable } from "./db/schema";
 import { DECK_LIMIT_MESSAGE, MAX_DECKS_PER_USER } from "./deck-limits";
 import {
+  normalizeShaderSettings,
+  normalizeShaderSettingsOverride,
+  normalizeSlideShader,
+  normalizeSlideShaderOverride,
+  type ShaderSettings,
+  type SlideShaderId,
+} from "./deck-shaders";
+import {
   normalizeSlideTransition,
   normalizeSlideTransitionOverride,
   type SlideTransitionId,
@@ -65,6 +73,10 @@ export interface CanvasBox {
 export interface SlideLayout {
   canvasLayout: CanvasBox[];
   id: string;
+  /** This slide's animated background; unset follows the deck. */
+  shader?: SlideShaderId;
+  /** Playground settings for this slide's own shader. */
+  shaderSettings?: ShaderSettings;
   speakerNotes?: string;
   /** How this slide enters when presenting; unset follows the deck. */
   transition?: SlideTransitionId;
@@ -76,12 +88,19 @@ export interface SlideLayout {
 function toStoredSlide(slide: SlideLayout): SlideLayout {
   const typography = normalizeTypographyOverride(slide.typography);
   const transition = normalizeSlideTransitionOverride(slide.transition);
+  const shader = normalizeSlideShaderOverride(slide.shader);
+  // Settings only mean something with the slide's own shader.
+  const shaderSettings = shader
+    ? normalizeShaderSettingsOverride(slide.shaderSettings)
+    : undefined;
   return {
     id: slide.id,
     canvasLayout: normalizeCanvasLayout(slide.canvasLayout),
     speakerNotes: slide.speakerNotes ?? "",
     ...(typography ? { typography } : {}),
     ...(transition ? { transition } : {}),
+    ...(shader ? { shader } : {}),
+    ...(shaderSettings ? { shaderSettings } : {}),
   };
 }
 
@@ -214,6 +233,8 @@ function normalizeSlideLayout(item: unknown): SlideLayout | null {
       typeof candidate.speakerNotes === "string" ? candidate.speakerNotes : "",
     typography: normalizeTypographyOverride(candidate.typography),
     transition: normalizeSlideTransitionOverride(candidate.transition),
+    shader: normalizeSlideShaderOverride(candidate.shader),
+    shaderSettings: normalizeShaderSettingsOverride(candidate.shaderSettings),
   };
 }
 
@@ -253,6 +274,10 @@ export interface Deck {
   createdAt: string;
   id: string;
   mdx: string;
+  /** Animated background behind every slide that doesn't pick its own. */
+  shader: SlideShaderId;
+  /** The deck shader's playground settings. */
+  shaderSettings: ShaderSettings;
   /** Each entry is one presentation slide with its own canvas layout. */
   slides: SlideLayout[];
   title: string;
@@ -278,6 +303,8 @@ function rowToDeck(row: DeckRow, widgets: DeckWidget[]): Deck {
     slides: parseSlides(row.canvasLayout),
     typography: normalizeDeckTypography(row.typography),
     transition: normalizeSlideTransition(row.transition),
+    shader: normalizeSlideShader(row.shader),
+    shaderSettings: normalizeShaderSettings(row.shaderSettings),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -370,9 +397,18 @@ async function countUserDecks(userId: string): Promise<number> {
 export async function saveDeck(
   data: Omit<
     Deck,
-    "id" | "createdAt" | "updatedAt" | "widgets" | "typography" | "transition"
+    | "id"
+    | "createdAt"
+    | "updatedAt"
+    | "widgets"
+    | "typography"
+    | "transition"
+    | "shader"
+    | "shaderSettings"
   > & {
     id?: string;
+    shader?: SlideShaderId;
+    shaderSettings?: ShaderSettings;
     typography?: DeckTypography;
     transition?: SlideTransitionId;
   }
@@ -394,6 +430,8 @@ export async function saveDeck(
       canvasLayout: slides,
       typography: normalizeDeckTypography(data.typography),
       transition: normalizeSlideTransition(data.transition),
+      shader: normalizeSlideShader(data.shader),
+      shaderSettings: normalizeShaderSettings(data.shaderSettings),
       createdAt: now,
       updatedAt: now,
     })
@@ -409,7 +447,16 @@ export async function updateDeck(
   deckId: string,
   userId: string,
   updates: Partial<
-    Pick<Deck, "title" | "mdx" | "slides" | "typography" | "transition">
+    Pick<
+      Deck,
+      | "title"
+      | "mdx"
+      | "slides"
+      | "typography"
+      | "transition"
+      | "shader"
+      | "shaderSettings"
+    >
   >
 ): Promise<Deck | null> {
   const set: Partial<DeckRow> & { updatedAt: Date } = {
@@ -429,6 +476,12 @@ export async function updateDeck(
   }
   if (updates.transition !== undefined) {
     set.transition = normalizeSlideTransition(updates.transition);
+  }
+  if (updates.shader !== undefined) {
+    set.shader = normalizeSlideShader(updates.shader);
+  }
+  if (updates.shaderSettings !== undefined) {
+    set.shaderSettings = normalizeShaderSettings(updates.shaderSettings);
   }
 
   const rows = await db

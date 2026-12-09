@@ -4,7 +4,6 @@ import { DEFAULT_DECK_TYPOGRAPHY } from "./deck-typeset";
 import {
   applyDeckStyleToSlides,
   applyStyleToSlide,
-  describeStyleTarget,
   isSameStyleTarget,
   isStyleDraftDirty,
   type StyleSnapshot,
@@ -13,6 +12,8 @@ import {
 } from "./style-draft";
 
 const saved: StyleSnapshot = {
+  shader: "none",
+  shaderSettings: undefined,
   transition: "fade",
   typography: DEFAULT_DECK_TYPOGRAPHY,
 };
@@ -71,6 +72,8 @@ describe("style draft", () => {
 describe("applying a draft to slides", () => {
   it("sets only the target slide's fonts and transition", () => {
     const next = applyStyleToSlide(slides, "b", {
+      shader: undefined,
+      shaderSettings: undefined,
       transition: "wipe",
       typography: undefined,
     });
@@ -91,13 +94,5 @@ describe("applying a draft to slides", () => {
     expect(next[0]).toBe(slides[0]);
     expect(next[1]?.typography).toBeUndefined();
     expect(next[2]).toBe(slides[2]);
-  });
-
-  it("names the deck or the slide by position", () => {
-    expect(describeStyleTarget(undefined, slides)).toBe("the deck");
-    expect(describeStyleTarget({ kind: "deck" }, slides)).toBe("the deck");
-    expect(describeStyleTarget({ kind: "slide", slideId: "b" }, slides)).toBe(
-      "Slide 2"
-    );
   });
 });

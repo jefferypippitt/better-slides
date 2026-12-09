@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import type { DeckActionsControls } from "@/components/editor/deck-sidebar";
 import { DeckSidebar } from "@/components/editor/deck-sidebar";
 import type { CanvasBox } from "@/components/editor/layout-canvas";
+import type { ShadersPanelControls } from "@/components/editor/sidebar/shaders-panel";
 import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type {
   TypesetPanelControls,
@@ -22,10 +23,16 @@ import {
 } from "@/components/editor/write/write-editor-pane";
 import { WriteLayoutPane } from "@/components/editor/write/write-layout-pane";
 import { WriteSpeakerNotesDialog } from "@/components/editor/write/write-speaker-notes-dialog";
-import { WriteStyleDraftDialog } from "@/components/editor/write/write-style-draft-dialog";
 import { builtinMdxComponentNames } from "@/components/mdx/mdx-components";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { unwrapActionResult } from "@/lib/action-result";
+import {
+  DEFAULT_SHADER_SETTINGS,
+  DEFAULT_SLIDE_SHADER,
+  resolveSlideBackground,
+  type ShaderSettings,
+  type SlideShaderId,
+} from "@/lib/deck-shaders";
 import { getDeckTemplate } from "@/lib/deck-templates";
 import {
   DEFAULT_SLIDE_TRANSITION,
@@ -124,6 +131,90 @@ function newSlide(): SlideLayout {
   return { id: nanoid(), canvasLayout: [], speakerNotes: "" };
 }
 
+/**
+ * The Shaders panel's state and actions, built like the Transitions panel's:
+ * edits go into the shared style draft, saved with Fonts and Transitions.
+ * slideLabel is set only while the panel edits one slide.
+ */
+function buildShaderControls({
+  displayShader,
+  displayShaderSettings,
+  displaySlides,
+  onScopeToDeck,
+  savedSlides,
+  slideLabel,
+  slideOverride,
+  slideSettings,
+  style,
+}: {
+  displayShader: SlideShaderId;
+  displayShaderSettings: ShaderSettings;
+  displaySlides: SlideLayout[];
+  onScopeToDeck: () => void;
+  /** The slides as saved: Reset All clears the shaders they hold. */
+  savedSlides: SlideLayout[];
+  slideLabel: string | undefined;
+  slideOverride: SlideShaderId | undefined;
+  /** The selected slide's own playground settings, with its own shader. */
+  slideSettings: ShaderSettings | undefined;
+  style: ReturnType<typeof useStyleDraft>;
+}): ShadersPanelControls {
+  // A selected slide shows its own shader, or every slide's until it has one.
+  const value = slideOverride ?? displayShader;
+  const settings = slideOverride
+    ? (slideSettings ?? DEFAULT_SHADER_SETTINGS)
+    : displayShaderSettings;
+  return {
+    canApplyToAll: displaySlides.some((slide) => slide.shader),
+    canResetAll:
+      displayShader !== DEFAULT_SLIDE_SHADER ||
+      displaySlides.some((slide) => slide.shader),
+    draft: style.controls,
+    onResetAll: () => {
+      onScopeToDeck();
+      style.edit(
+        (current) => ({
+          ...current,
+          clearSlideShaders: savedSlides.some((slide) => slide.shader),
+          shader: DEFAULT_SLIDE_SHADER,
+          shaderSettings: DEFAULT_SHADER_SETTINGS,
+        }),
+        DECK_STYLE_TARGET
+      );
+    },
+    // The shown look becomes every slide's: slides' own shaders are cleared.
+    onApplyToAll: () => {
+      onScopeToDeck();
+      style.edit(
+        (current) => ({
+          ...current,
+          clearSlideShaders: savedSlides.some((slide) => slide.shader),
+          shader: value,
+          shaderSettings: settings,
+        }),
+        DECK_STYLE_TARGET
+      );
+    },
+    onChange: (next) =>
+      style.edit((current) => ({
+        ...current,
+        shader: next,
+        // A slide taking its first shader starts from what it showed.
+        shaderSettings: current.shaderSettings ?? settings,
+      })),
+    // Tuning a slide that shows every slide's shader gives it its own copy.
+    onSettingsChange: (changes) =>
+      style.edit((current) => ({
+        ...current,
+        shader: value,
+        shaderSettings: { ...settings, ...changes },
+      })),
+    settings,
+    slideLabel,
+    value,
+  };
+}
+
 export default function WritePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -142,6 +233,10 @@ export default function WritePage() {
   );
   const [transition, setTransition] = useState<SlideTransitionId>(
     DEFAULT_SLIDE_TRANSITION
+  );
+  const [shader, setShader] = useState<SlideShaderId>(DEFAULT_SLIDE_SHADER);
+  const [shaderSettings, setShaderSettings] = useState<ShaderSettings>(
+    DEFAULT_SHADER_SETTINGS
   );
   const [typographyScope, setTypographyScope] =
     useState<TypographyScope>("deck");
@@ -187,6 +282,8 @@ export default function WritePage() {
     setDeckWidgets(deck.widgets);
     setTypography(deck.typography);
     setTransition(deck.transition);
+    setShader(deck.shader);
+    setShaderSettings(deck.shaderSettings);
     setTypographyPreview(null);
     setTypographyScope("deck");
     setActiveSlideIndex(0);
@@ -312,6 +409,8 @@ export default function WritePage() {
           setDeckWidgets([]);
           setTypography(DEFAULT_DECK_TYPOGRAPHY);
           setTransition(DEFAULT_SLIDE_TRANSITION);
+          setShader(DEFAULT_SLIDE_SHADER);
+          setShaderSettings(DEFAULT_SHADER_SETTINGS);
           setActiveSlideIndex(0);
         }
       }
@@ -334,6 +433,8 @@ export default function WritePage() {
     setDeckWidgets([]);
     setTypography(DEFAULT_DECK_TYPOGRAPHY);
     setTransition(DEFAULT_SLIDE_TRANSITION);
+    setShader(DEFAULT_SLIDE_SHADER);
+    setShaderSettings(DEFAULT_SHADER_SETTINGS);
     setActiveSlideIndex(0);
   }
 
@@ -367,6 +468,8 @@ export default function WritePage() {
               slides: effectiveSlides,
               typography,
               transition,
+              shader,
+              shaderSettings,
             })
           );
           setDecks((prev) => [...prev, deck]);
@@ -386,7 +489,16 @@ export default function WritePage() {
         setSaving(false);
       }
     },
-    [activeDeckId, slides, title, mdx, typography, transition]
+    [
+      activeDeckId,
+      slides,
+      title,
+      mdx,
+      typography,
+      transition,
+      shader,
+      shaderSettings,
+    ]
   );
 
   // The markdown saves on its own once typing pauses, like slides, fonts and
@@ -454,6 +566,34 @@ export default function WritePage() {
   useEffect(() => {
     latestSlidesRef.current = { deckId: activeDeckId, slides };
   }, [activeDeckId, slides]);
+
+  // Sets and saves the deck's shader at once, with default playground
+  // settings, for the Reset All buttons, the same way as the transition below.
+  function handleShaderChange(next: SlideShaderId) {
+    setShader(next);
+    setShaderSettings(DEFAULT_SHADER_SETTINGS);
+    if (!activeDeckId) {
+      return;
+    }
+    const deckId = activeDeckId;
+    setDecks((prev) =>
+      prev.map((d) =>
+        d.id === deckId
+          ? { ...d, shader: next, shaderSettings: DEFAULT_SHADER_SETTINGS }
+          : d
+      )
+    );
+    updateDeckAction(deckId, {
+      shader: next,
+      shaderSettings: DEFAULT_SHADER_SETTINGS,
+    })
+      .then(unwrapActionResult)
+      .catch((err: unknown) => {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to save shader."
+        );
+      });
+  }
 
   // Sets and saves the deck's transition at once, for the Reset All buttons.
   // A deck that has never been saved keeps it in state until its first save.
@@ -543,16 +683,20 @@ export default function WritePage() {
   }
 
   /**
-   * Back to a clean deck: default transition and typography for the deck,
-   * and every slide drops its own transition, typography and speaker notes.
+   * Back to a clean deck: default transition, shader and typography for the
+   * deck, and every slide drops its own transition, shader, typography and
+   * speaker notes.
    * Slide layouts are kept.
    */
   function handleResetAllSlides() {
     style.clear();
     handleTypographyChange(DEFAULT_DECK_TYPOGRAPHY);
     handleTransitionChange(DEFAULT_SLIDE_TRANSITION);
+    handleShaderChange(DEFAULT_SLIDE_SHADER);
     const nextSlides = slides.map((slide) => ({
       ...slide,
+      shader: undefined,
+      shaderSettings: undefined,
       speakerNotes: "",
       transition: undefined,
       typography: undefined,
@@ -628,6 +772,8 @@ export default function WritePage() {
             slides,
             typography,
             transition,
+            shader,
+            shaderSettings,
           })
         );
         setDecks((prev) => [...prev, deck]);
@@ -905,9 +1051,13 @@ export default function WritePage() {
     latestSlidesRef,
     onDraftChange: () => setTypographyPreview(null),
     setDecks,
+    setShader,
+    setShaderSettings,
     setSlides,
     setTransition,
     setTypography,
+    shader,
+    shaderSettings,
     slideSaveTimersRef,
     slides,
     target:
@@ -917,7 +1067,13 @@ export default function WritePage() {
     transition,
     typography,
   });
-  const { displaySlides, displayTransition, displayTypography } = style;
+  const {
+    displayShader,
+    displayShaderSettings,
+    displaySlides,
+    displayTransition,
+    displayTypography,
+  } = style;
   const displayActiveSlide = displaySlides[activeSlideIndex];
 
   // Ctrl/Cmd+S saves the deck and any fonts or transition being tried. The
@@ -1087,6 +1243,21 @@ export default function WritePage() {
     slideLabel: slideTypographyLabel,
     value: slideTransitionOverride ?? displayTransition,
   };
+  // Shaders share the Fonts scope too: a selected slide in Layout picks its
+  // own background; otherwise the panel sets the whole deck's.
+  const shaderControls = buildShaderControls({
+    displayShader,
+    displayShaderSettings,
+    displaySlides,
+    onScopeToDeck: () => setTypographyScope("deck"),
+    savedSlides: slides,
+    slideLabel: isSlideTypographyScope ? slideTypographyLabel : undefined,
+    slideOverride: isSlideTypographyScope
+      ? displayActiveSlide?.shader
+      : undefined,
+    slideSettings: displayActiveSlide?.shaderSettings,
+    style,
+  });
   // The sidebar's Notes row opens the notes dialog for the selected slide.
   const notesRow = activeSlide
     ? {
@@ -1193,6 +1364,7 @@ export default function WritePage() {
           onDeleteDeck={handleDeleteDeck}
           onRenameDeck={handleRenameDeck}
           onSelectDeck={handleSelectDeck}
+          shaderControls={shaderControls}
           showElementActions={viewMode === "layout"}
           transitionControls={transitionControls}
           typesetControls={typesetControls}
@@ -1218,14 +1390,21 @@ export default function WritePage() {
             activeSlideIndex={activeSlideIndex}
             canResetAllSlides={
               displayTransition !== DEFAULT_SLIDE_TRANSITION ||
+              displayShader !== DEFAULT_SLIDE_SHADER ||
               !isDefaultDeckTypography(displayTypography) ||
               displaySlides.some(
                 (slide) =>
                   slide.transition ||
+                  slide.shader ||
                   slide.typography ||
                   slide.speakerNotes?.trim()
               )
             }
+            canvasShader={resolveSlideBackground(
+              displayActiveSlide,
+              displayShader,
+              displayShaderSettings
+            )}
             canvasTypography={canvasTypography}
             deckWidgets={deckWidgets}
             mdx={mdx}
@@ -1251,8 +1430,6 @@ export default function WritePage() {
         ref={widgetFileInputRef}
         type="file"
       />
-
-      <WriteStyleDraftDialog {...style.dialog} />
 
       <WriteSpeakerNotesDialog
         dictatingNotes={dictatingNotes}

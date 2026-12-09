@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import type { StyleDraftControls } from "@/components/editor/sidebar/style-draft-bar";
 import { unwrapActionResult } from "@/lib/action-result";
+import type { ShaderSettings, SlideShaderId } from "@/lib/deck-shaders";
 import type { SlideTransitionId } from "@/lib/deck-transitions";
 import {
   type DeckTypography,
@@ -19,7 +20,6 @@ import type { Deck, SlideLayout } from "@/lib/decks";
 import {
   applyDeckStyleToSlides,
   applyStyleToSlide,
-  describeStyleTarget,
   isSameStyleTarget,
   isStyleDraftDirty,
   type StyleDraft,
@@ -37,13 +37,17 @@ interface UseStyleDraftOptions {
   /** Cleared whenever the draft changes, so a hover preview never sticks. */
   onDraftChange: () => void;
   setDecks: Dispatch<SetStateAction<Deck[]>>;
+  setShader: (shader: SlideShaderId) => void;
+  setShaderSettings: (settings: ShaderSettings) => void;
   setSlides: (slides: SlideLayout[]) => void;
   setTransition: (transition: SlideTransitionId) => void;
   setTypography: (typography: DeckTypography) => void;
   /** Delayed slide saves; a slide Save sends the latest slides instead. */
+  shader: SlideShaderId;
+  shaderSettings: ShaderSettings;
   slideSaveTimersRef: RefObject<Map<string, ReturnType<typeof setTimeout>>>;
   slides: SlideLayout[];
-  /** What the Fonts and Transitions panels edit right now. */
+  /** What the Fonts, Transitions and Shaders panels edit right now. */
   target: StyleTarget;
   transition: SlideTransitionId;
   typography: DeckTypography;
@@ -51,26 +55,23 @@ interface UseStyleDraftOptions {
 
 type StyleSwitch = (committedSlides: SlideLayout[]) => void | Promise<void>;
 
-interface PendingStyleSwitch {
-  cancel: () => void;
-  run: (committedSlides: SlideLayout[]) => Promise<void>;
-  /** Set once Save, Discard or Cancel has handled it. */
-  settled: boolean;
-}
-
 /**
- * Fonts and transitions being tried for the deck, or for one slide on top of
- * it. They show everywhere straight away but only Save writes them; moving
- * to another slide, deck or view first asks to save or discard them.
+ * Fonts, transitions and shaders being tried for the deck, or for one slide
+ * on top of it. They show everywhere straight away; Save writes them, and so
+ * does moving to another slide, deck or view, without asking.
  */
 export function useStyleDraft({
   activeDeckId,
   latestSlidesRef,
   onDraftChange,
   setDecks,
+  setShader,
+  setShaderSettings,
   setSlides,
   setTransition,
   setTypography,
+  shader,
+  shaderSettings,
   slideSaveTimersRef,
   slides,
   target,
@@ -83,9 +84,6 @@ export function useStyleDraft({
     draft: StyleDraft;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [pendingSwitch, setPendingSwitch] = useState<PendingStyleSwitch | null>(
-    null
-  );
 
   const draft = stored?.deckId === activeDeckId ? stored.draft : null;
   const dirty = draft ? isStyleDraftDirty(draft) : false;
@@ -99,6 +97,8 @@ export function useStyleDraft({
     [typography, deckSnapshot]
   );
   const displayTransition = deckSnapshot?.transition ?? transition;
+  const displayShader = deckSnapshot?.shader ?? shader;
+  const displayShaderSettings = deckSnapshot?.shaderSettings ?? shaderSettings;
   const displaySlides = useMemo(() => {
     if (!snapshot) {
       return slides;
@@ -115,10 +115,15 @@ export function useStyleDraft({
 
   function savedStyleFor(styleTarget: StyleTarget): StyleSnapshot {
     if (styleTarget.kind === "deck") {
-      return { transition, typography };
+      return { shader, shaderSettings, transition, typography };
     }
     const slide = slides.find((s) => s.id === styleTarget.slideId);
-    return { transition: slide?.transition, typography: slide?.typography };
+    return {
+      shader: slide?.shader,
+      shaderSettings: slide?.shaderSettings,
+      transition: slide?.transition,
+      typography: slide?.typography,
+    };
   }
 
   /**
@@ -139,6 +144,8 @@ export function useStyleDraft({
   async function save(
     deckId: string,
     updates: {
+      shader?: SlideShaderId;
+      shaderSettings?: ShaderSettings;
       slides?: SlideLayout[];
       transition?: SlideTransitionId;
       typography?: DeckTypography;
@@ -170,16 +177,22 @@ export function useStyleDraft({
   async function commitDeck(next: StyleSnapshot) {
     const nextTypography = resolveSlideTypography(typography, next.typography);
     const nextTransition = next.transition ?? transition;
+    const nextShader = next.shader ?? shader;
+    const nextShaderSettings = next.shaderSettings ?? shaderSettings;
     const nextSlides = applyDeckStyleToSlides(slides, next);
     const slidesChanged = nextSlides !== slides;
     setTypography(nextTypography);
     setTransition(nextTransition);
+    setShader(nextShader);
+    setShaderSettings(nextShaderSettings);
     if (slidesChanged) {
       replaceSlides(nextSlides);
     }
     // A deck that was never saved keeps them until its first save.
     if (activeDeckId) {
       await save(activeDeckId, {
+        shader: nextShader,
+        shaderSettings: nextShaderSettings,
         slides: slidesChanged ? nextSlides : undefined,
         transition: nextTransition,
         typography: nextTypography,
@@ -213,10 +226,11 @@ export function useStyleDraft({
   }
 
   /**
-   * Runs an action that moves to another deck, slide or view, asking first
-   * when there are unsaved changes. slideDraftOnly: the action keeps the deck
-   * as the target, so only a slide's draft needs settling. Resolves once the
-   * action has finished, or straight away if the user cancels.
+   * Runs an action that moves to another deck, slide or view. Unsaved changes
+   * are saved first, so trying a look on one slide and moving on to the next
+   * keeps it without asking. slideDraftOnly: the action keeps the deck as the
+   * target, so only a slide's draft needs settling. Resolves once the action
+   * has finished.
    */
   async function guard(
     run: StyleSwitch,
@@ -226,35 +240,7 @@ export function useStyleDraft({
       await run(slides);
       return;
     }
-    if (!dirty) {
-      setDraft(null);
-      await run(slides);
-      return;
-    }
-    await new Promise<void>((resolve) => {
-      setPendingSwitch({
-        run: async (committedSlides) => {
-          try {
-            await run(committedSlides);
-          } finally {
-            resolve();
-          }
-        },
-        settled: false,
-        cancel: resolve,
-      });
-    });
-  }
-
-  /** Takes the pending action out of the dialog so it runs or cancels once. */
-  function takePendingSwitch() {
-    const pending = pendingSwitch;
-    if (!pending || pending.settled) {
-      return null;
-    }
-    pending.settled = true;
-    setPendingSwitch(null);
-    return pending;
+    await run(await commit());
   }
 
   const controls: StyleDraftControls = {
@@ -265,31 +251,13 @@ export function useStyleDraft({
     saving,
   };
 
-  const dialog = {
-    // Save and Discard also close the dialog, which calls onCancel after
-    // them; by then the action is taken, so it isn't cancelled too.
-    onCancel: () => takePendingSwitch()?.cancel(),
-    onDiscard: () => {
-      const pending = takePendingSwitch();
-      setDraft(null);
-      pending?.run(slides).catch(() => undefined);
-    },
-    onSave: () => {
-      const pending = takePendingSwitch();
-      commit()
-        .then((committedSlides) => pending?.run(committedSlides))
-        .catch(() => undefined);
-    },
-    open: pendingSwitch !== null,
-    targetLabel: describeStyleTarget(draft?.target, slides),
-  };
-
   return {
     clear: () => setDraft(null),
     commit,
     controls,
-    dialog,
     dirty,
+    displayShader,
+    displayShaderSettings,
     displaySlides,
     displayTransition,
     displayTypography,

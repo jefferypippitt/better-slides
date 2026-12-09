@@ -6,6 +6,8 @@ import {
   WarningIcon,
 } from "@phosphor-icons/react";
 import { PanelCard, SidePanel } from "@/components/editor/sidebar/panel-card";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { WIDGET_DRAG_TYPE } from "@/lib/widget-boxes";
 
 export const WIDGETS_PANEL_ID = "deck-widgets-panel";
@@ -39,7 +41,20 @@ export interface WidgetsPanelControls {
 export function WidgetsPanel({ controls }: { controls: WidgetsPanelControls }) {
   const { missingNames, onAdd, onUpload, uploading, widgetNames } = controls;
   return (
-    <SidePanel id={WIDGETS_PANEL_ID} label="Widgets">
+    <SidePanel
+      actions={
+        <Button disabled={uploading} onClick={onUpload} size="sm">
+          {uploading ? "Uploading" : "Upload Widget"}
+          {uploading ? (
+            <Spinner data-icon="inline-end" />
+          ) : (
+            <UploadSimpleIcon data-icon="inline-end" />
+          )}
+        </Button>
+      }
+      id={WIDGETS_PANEL_ID}
+      label="Widgets"
+    >
       {missingNames.map((name) => (
         <PanelCard
           category="Upload"
@@ -65,13 +80,6 @@ export function WidgetsPanel({ controls }: { controls: WidgetsPanelControls }) {
           title={`Add ${name} to the slide`}
         />
       ))}
-      <PanelCard
-        busy={uploading}
-        category="TSX file"
-        icon={UploadSimpleIcon}
-        label={uploading ? "Uploading" : "Upload widget"}
-        onClick={onUpload}
-      />
     </SidePanel>
   );
 }

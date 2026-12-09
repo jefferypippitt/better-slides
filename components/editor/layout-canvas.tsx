@@ -23,12 +23,14 @@ import {
 } from "@/components/mdx/component-registry";
 import { FitToBox } from "@/components/mdx/fit-to-box";
 import { CanvasImage } from "@/components/slides/canvas-image";
+import { ShaderBackground } from "@/components/slides/shader-background";
 import { Button } from "@/components/ui/button";
 import {
   CORNER_RADIUS_CLASSES,
   type CornerRadius,
   DEFAULT_CORNER_RADIUS,
 } from "@/lib/corner-radius";
+import type { ShaderSettings, SlideShaderId } from "@/lib/deck-shaders";
 import {
   DEFAULT_DECK_TYPOGRAPHY,
   type DeckTypography,
@@ -70,6 +72,10 @@ interface LayoutCanvasProps {
   mdx: string;
   onLayoutChange?: (layout: DeckCanvasBox[]) => void;
   qrPath?: string;
+  /** The slide's animated background, drawn under everything on the canvas. */
+  shader?: SlideShaderId;
+  /** The shader's playground settings: speed, scale, opacity and hue. */
+  shaderSettings?: ShaderSettings;
   showSectionsSidebar?: boolean;
   /** Shown at the right end of the toolbar, clear of the theme button. */
   toolbarEnd?: ReactNode;
@@ -162,6 +168,8 @@ export function LayoutCanvas({
   qrPath,
   onLayoutChange,
   uploadedWidgets = [],
+  shader = "none",
+  shaderSettings,
   showSectionsSidebar = true,
   toolbarEnd,
   typography = DEFAULT_DECK_TYPOGRAPHY,
@@ -990,6 +998,9 @@ export function LayoutCanvas({
               ref={canvasRef}
               style={getDeckTypographyStyle(typography)}
             >
+              {/* Under the grid and every box; it never takes clicks, so a
+                  click on it still lands on the canvas and deselects. */}
+              <ShaderBackground settings={shaderSettings} shader={shader} />
               {/* grid */}
               {gridViewMode !== "off" && (
                 <div

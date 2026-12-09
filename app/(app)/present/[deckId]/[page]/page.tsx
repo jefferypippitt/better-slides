@@ -9,10 +9,12 @@ import { SlideTransitionFrame } from "@/components/present/slide-transition-fram
 import { TimerBox } from "@/components/present/timer-box";
 import { CanvasImage } from "@/components/slides/canvas-image";
 import { Slide } from "@/components/slides/primitives";
+import { ShaderBackground } from "@/components/slides/shader-background";
 import {
   CORNER_RADIUS_CLASSES,
   DEFAULT_CORNER_RADIUS,
 } from "@/lib/corner-radius";
+import { resolveSlideBackground } from "@/lib/deck-shaders";
 import {
   getDeckTypographyStyle,
   resolveSlideTypography,
@@ -513,6 +515,11 @@ export default async function SlidePage({ params }: Props) {
     };
     const renderableBoxes = slideLayout.canvasLayout.filter(isBoxRenderable);
     const widgetBoxNames = getWidgetBoxNames(slideLayout.canvasLayout);
+    const background = resolveSlideBackground(
+      slideLayout,
+      deck.shader,
+      deck.shaderSettings
+    );
     const imageBoxUrls = getImageBoxUrls(slideLayout.canvasLayout);
 
     // An empty canvas slide renders as a blank slide.
@@ -522,6 +529,11 @@ export default async function SlidePage({ params }: Props) {
         transition={slideLayout.transition ?? deck.transition}
       >
         <div className={PRESENT_FRAME_CLASSES} style={slideFrameStyle}>
+          {/* The slide's own background, else the deck's, under every box. */}
+          <ShaderBackground
+            settings={background.settings}
+            shader={background.shader}
+          />
           {renderableBoxes.map((box) =>
             renderCanvasBox({
               box,
@@ -551,6 +563,7 @@ export default async function SlidePage({ params }: Props) {
   return (
     <SlideTransitionFrame page={page} transition={deck.transition}>
       <div className={PRESENT_FRAME_CLASSES} style={frameStyle}>
+        <ShaderBackground settings={deck.shaderSettings} shader={deck.shader} />
         <Slide className="h-full w-full">
           <ClientMdxRenderer
             className={STANDARD_SLIDE_MARKDOWN_CLASSES}

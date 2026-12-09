@@ -16,6 +16,12 @@ import {
   STATIC_TEXT_MAX_LENGTH,
 } from "@/lib/deck-limits";
 import {
+  normalizeShaderSettings,
+  normalizeSlideShader,
+  type ShaderSettings,
+  type SlideShaderId,
+} from "@/lib/deck-shaders";
+import {
   normalizeSlideTransition,
   type SlideTransitionId,
 } from "@/lib/deck-transitions";
@@ -135,6 +141,8 @@ export async function createDeckAction(data?: {
   slides?: SlideLayout[];
   typography?: DeckTypography;
   transition?: SlideTransitionId;
+  shader?: SlideShaderId;
+  shaderSettings?: ShaderSettings;
 }): Promise<ActionResult<Deck>> {
   const session = await requireSession();
   return await toActionResult(async () => {
@@ -158,6 +166,8 @@ export async function createDeckAction(data?: {
       // Client input: anything unknown falls back to the default font per role.
       typography: normalizeDeckTypography(data?.typography),
       transition: normalizeSlideTransition(data?.transition),
+      shader: normalizeSlideShader(data?.shader),
+      shaderSettings: normalizeShaderSettings(data?.shaderSettings),
     });
   });
 }
@@ -170,6 +180,8 @@ export async function updateDeckAction(
     slides?: SlideLayout[];
     typography?: DeckTypography;
     transition?: SlideTransitionId;
+    shader?: SlideShaderId;
+    shaderSettings?: ShaderSettings;
   }
 ): Promise<ActionResult<Deck>> {
   const session = await requireSession();
@@ -192,6 +204,14 @@ export async function updateDeckAction(
         updates.transition === undefined
           ? undefined
           : normalizeSlideTransition(updates.transition),
+      shader:
+        updates.shader === undefined
+          ? undefined
+          : normalizeSlideShader(updates.shader),
+      shaderSettings:
+        updates.shaderSettings === undefined
+          ? undefined
+          : normalizeShaderSettings(updates.shaderSettings),
     });
     if (!updated) {
       throw new Error("Update failed");

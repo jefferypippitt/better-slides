@@ -128,13 +128,24 @@ export function PanelCard(props: PanelCardProps) {
   );
 }
 
-/** A sidebar panel: the column that opens beside the sidebar. */
+/**
+ * The footer every panel's actions sit in, like the Slides column's Add
+ * Slide, Delete Slide and Reset All: pinned to the bottom under a rule.
+ */
+export const PANEL_ACTIONS_CLASSES = "flex flex-col gap-1.5 border-t p-2";
+
+/**
+ * A sidebar panel: the column that opens beside the sidebar. Its list
+ * scrolls; `actions` (Save, Reset All, Delete, …) stay at the bottom.
+ */
 export function SidePanel({
+  actions,
   children,
   id,
   label,
 }: {
-  children: React.ReactNode;
+  actions?: React.ReactNode;
+  children?: React.ReactNode;
   id: string;
   label: string;
 }) {
@@ -147,6 +158,7 @@ export function SidePanel({
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
         {children}
       </div>
+      {actions && <div className={PANEL_ACTIONS_CLASSES}>{actions}</div>}
     </aside>
   );
 }

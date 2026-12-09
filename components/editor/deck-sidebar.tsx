@@ -28,6 +28,11 @@ import {
   PresenterPanel,
 } from "@/components/editor/sidebar/presenter-panel";
 import {
+  SHADERS_PANEL_ID,
+  ShadersPanel,
+  type ShadersPanelControls,
+} from "@/components/editor/sidebar/shaders-panel";
+import {
   TEMPLATES_PANEL_ID,
   TemplatesPanel,
 } from "@/components/editor/sidebar/templates-panel";
@@ -81,6 +86,7 @@ type SidebarPanel =
   | "presenter"
   | "fonts"
   | "transitions"
+  | "shaders"
   | "templates"
   | "themes"
   | "deck";
@@ -132,6 +138,8 @@ interface DeckSidebarProps {
   onDeleteDeck: (id: string) => void | Promise<void>;
   onRenameDeck: (id: string, newTitle: string) => void;
   onSelectDeck: (id: string) => void;
+  /** The animated slide background, chosen from the Shaders row. */
+  shaderControls: ShadersPanelControls;
   showElementActions?: boolean;
   /** The deck's slide transition, chosen from the Transitions row. */
   transitionControls: TransitionsPanelControls;
@@ -455,6 +463,7 @@ export function DeckSidebar({
   notes,
   widgets,
   showElementActions = false,
+  shaderControls,
   typesetControls,
   transitionControls,
 }: DeckSidebarProps) {
@@ -736,6 +745,12 @@ export function DeckSidebar({
                   open={openPanel === "transitions"}
                   panelId={TRANSITIONS_PANEL_ID}
                 />
+                <PanelToggleRow
+                  label="Shaders"
+                  onToggle={() => togglePanel("shaders")}
+                  open={openPanel === "shaders"}
+                  panelId={SHADERS_PANEL_ID}
+                />
               </>
             )}
             {/* Writing from an example is a Write-view job, so Layout
@@ -843,6 +858,9 @@ export function DeckSidebar({
 
       {/* Switching to Layout closes it, like every Write-only panel. */}
       <ThemesPanel open={openPanel === "themes"} />
+
+      {/* Only Layout has the row; switching to Write closes the panel. */}
+      <ShadersPanel controls={shaderControls} open={openPanel === "shaders"} />
 
       {openPanel === "keybinds" && (
         <NavigationKeybindsPanel

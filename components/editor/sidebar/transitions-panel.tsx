@@ -148,7 +148,25 @@ export function TransitionsPanel({
   }
 
   return (
-    <SidePanel id={TRANSITIONS_PANEL_ID} label="Slide transitions">
+    <SidePanel
+      actions={
+        <>
+          <SaveStyleButton draft={draft} />
+          <Button
+            disabled={!canResetAll}
+            onClick={onResetAll}
+            size="sm"
+            title="Default transition on every slide"
+            variant="ghost"
+          >
+            Reset All
+            <ArrowCounterClockwiseIcon data-icon="inline-end" />
+          </Button>
+        </>
+      }
+      id={TRANSITIONS_PANEL_ID}
+      label="Slide transitions"
+    >
       <div className="flex flex-col gap-1.5 pb-1">
         <ViewTransition
           default="none"
@@ -198,20 +216,6 @@ export function TransitionsPanel({
           />
         ))}
       </fieldset>
-
-      <div className="mt-1 flex flex-col gap-1.5">
-        <SaveStyleButton draft={draft} />
-        <Button
-          disabled={!canResetAll}
-          onClick={onResetAll}
-          size="sm"
-          title="Default transition on every slide"
-          variant="ghost"
-        >
-          Reset All
-          <ArrowCounterClockwiseIcon data-icon="inline-end" />
-        </Button>
-      </div>
     </SidePanel>
   );
 }

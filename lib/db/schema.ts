@@ -69,6 +69,10 @@ export const deck = pgTable("deck", {
   typography: jsonb("typography").notNull().default({}),
   /** Slide transition preset id; see `lib/deck-transitions`. */
   transition: text("transition").notNull().default("none"),
+  /** Animated slide background id; see `lib/deck-shaders`. */
+  shader: text("shader").notNull().default("none"),
+  /** The shader playground's speed, scale, opacity and hue for the deck. */
+  shaderSettings: jsonb("shader_settings").notNull().default({}),
   createdAt: timestamp("created_at").notNull(),
   updatedAt: timestamp("updated_at").notNull(),
 });
