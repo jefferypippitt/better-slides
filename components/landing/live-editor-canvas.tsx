@@ -273,9 +273,9 @@ export default function LiveEditorCanvas({
       <p className="text-center font-mono font-semibold text-[12px] text-muted-foreground tracking-[0.12em]">
         live editor
       </p>
-      <div className="flex min-h-0 flex-1 flex-col border border-border bg-card">
+      <div className="flex min-h-0 flex-1 flex-col border border-border bg-editor-surface">
         <div
-          className="relative min-h-0 flex-1 overflow-hidden bg-card"
+          className="relative min-h-0 flex-1 overflow-hidden bg-editor-surface"
           ref={previewRef}
           style={typographyStyle}
         >

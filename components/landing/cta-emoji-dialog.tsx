@@ -62,20 +62,14 @@ export default function CtaEmojiDialog({
 
   return (
     <>
-      {/* Overlay, matching the AlertDialog backdrop */}
-      <motion.span
-        animate={{ opacity: open ? 1 : 0 }}
-        className="pointer-events-none fixed inset-0 z-20 block bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
-        initial={false}
-        transition={{ duration: 0.1 }}
-      />
-
+      {/* A popover beside the headline instead of a modal: no backdrop, nothing
+          blurred, and it never takes clicks, so the CTA buttons stay usable
+          while the animation plays off to the side. */}
       <motion.span
         animate={{ opacity: open ? 1 : 0, scale: open ? 1 : 0.95 }}
-        className="pointer-events-none absolute top-1/2 left-1/2 z-20 grid w-[min(20rem,calc(100vw-2rem))] gap-4 rounded-xl bg-background p-4 text-left font-normal text-base leading-normal tracking-normal ring-1 ring-foreground/10"
+        className="pointer-events-none absolute top-full right-0 z-20 mt-4 grid w-[min(17rem,calc(100vw-2rem))] origin-top-left gap-4 rounded-xl bg-background p-4 text-left font-normal text-base leading-normal tracking-normal shadow-lg ring-1 ring-foreground/10 lg:right-auto lg:left-[calc(100%-3rem)] xl:top-[-0.75rem] xl:left-[calc(100%+3.5rem)] xl:mt-0"
         initial={false}
-        style={{ x: "-50%", y: "-50%" }}
-        transition={{ duration: 0.1 }}
+        transition={{ duration: 0.12 }}
       >
         <span className="grid gap-1.5">
           <span className="font-medium text-base">Add emoji</span>

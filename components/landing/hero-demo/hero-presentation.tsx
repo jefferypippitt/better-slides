@@ -28,7 +28,7 @@ export const SLIDE_FRAME_STYLE = getDeckTypographyStyle(
 export const SLIDE_MARKDOWN_CLASSES = "typeset typeset-slide";
 /** The slide card: one bordered frame. */
 export const SLIDE_FRAME_CLASSES =
-  "slide-view @container relative overflow-hidden border border-border bg-background";
+  "slide-view @container relative overflow-hidden border border-border bg-editor-surface";
 
 /** Square corners, like the editor's transition preview. */
 const TRANSITION_CLASSES = (() => {
