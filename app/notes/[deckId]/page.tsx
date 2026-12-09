@@ -5,18 +5,24 @@ import { getNotesAction } from "@/server/actions/notes";
 
 interface Props {
   params: Promise<{ deckId: string }>;
-  searchParams: Promise<{ mode?: "phone" | "window"; pt?: string }>;
+  searchParams: Promise<{
+    mode?: "phone" | "window";
+    pt?: string;
+    share?: string;
+  }>;
 }
 
 export default async function DeckNotesPage({ params, searchParams }: Props) {
   const { deckId } = await params;
-  const { pt, mode } = await searchParams;
-  const data = await getNotesAction(deckId, pt);
+  const { pt, mode, share } = await searchParams;
+  const data = await getNotesAction(deckId, { share, token: pt });
   if (!data) {
     notFound();
   }
   const syncMode =
-    mode === "phone" || typeof pt === "string" ? "poll" : "broadcast";
+    mode === "phone" || typeof pt === "string" || typeof share === "string"
+      ? "poll"
+      : "broadcast";
   return (
     <NotesView
       notes={data.notes}

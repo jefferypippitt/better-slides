@@ -1,9 +1,9 @@
 "use server";
 
-import { getNotesPageData } from "@/server/notes";
+import { getNotesPageData, type NotesAccess } from "@/server/notes";
 
-export type { NotesPageData } from "@/server/notes";
+export type { NotesAccess, NotesPageData } from "@/server/notes";
 
-export async function getNotesAction(deckId: string, presenterToken?: string) {
-  return await getNotesPageData(deckId, presenterToken);
+export async function getNotesAction(deckId: string, access?: NotesAccess) {
+  return await getNotesPageData(deckId, access);
 }

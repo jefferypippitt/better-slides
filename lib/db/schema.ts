@@ -73,6 +73,19 @@ export const deck = pgTable("deck", {
   updatedAt: timestamp("updated_at").notNull(),
 });
 
+/**
+ * A deck's team link for its speaker notes: anyone holding share_id can
+ * follow the notes until the owner resets or stops it. One per deck; the
+ * row is the whole switch, so stopping deletes it.
+ */
+export const deckShare = pgTable("deck_share", {
+  deckId: text("deck_id")
+    .primaryKey()
+    .references(() => deck.id, { onDelete: "cascade" }),
+  shareId: text("share_id").notNull().unique(),
+  createdAt: timestamp("created_at").notNull(),
+});
+
 export const presenterSync = pgTable("presenter_sync", {
   deckId: text("deck_id")
     .primaryKey()

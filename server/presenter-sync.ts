@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { deck } from "@/lib/db/schema";
+import { isValidDeckShare } from "@/lib/deck-share";
 import type { PresenterTokenScope } from "@/lib/presenter-token";
 import { verifyPresenterToken } from "@/lib/presenter-token";
 import { redis } from "@/lib/redis";
@@ -101,6 +102,15 @@ export async function resolveOwnerUserId(
   if (
     typeof token === "string" &&
     verifyPresenterToken(token, deckId, requiredScope)
+  ) {
+    return getDeckOwnerId(deckId);
+  }
+  // A team link only lets people follow along, never control the slides.
+  const share = request.nextUrl.searchParams.get("share");
+  if (
+    requiredScope === "notes" &&
+    share &&
+    (await isValidDeckShare(deckId, share))
   ) {
     return getDeckOwnerId(deckId);
   }
