@@ -9,11 +9,17 @@ import {
   syntaxTree,
 } from "@codemirror/language";
 import { EditorState, type Extension, Prec, RangeSet } from "@codemirror/state";
-import { EditorView, GutterMarker, lineNumberMarkers } from "@codemirror/view";
+import {
+  EditorView,
+  GutterMarker,
+  keymap,
+  lineNumberMarkers,
+} from "@codemirror/view";
 import { highlightTree, tags as t } from "@lezer/highlight";
 import CodeMirror from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";
+import { buildStarterDeck, fillStarterDeck } from "@/lib/starter-deck";
 
 /**
  * Colours from the Vercel VS Code theme
@@ -243,30 +249,37 @@ function renderHighlightedHint(
   return root;
 }
 
-/** YYYY-MM-DD in local time (toISOString would use UTC). */
-function toIsoDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+/**
+ * Shown only while the deck is empty, never saved: the starter deck, then
+ * how to use it. No line repeats another's words.
+ */
+function buildEmptyEditorHint(starter: string): string {
+  return `${starter}
+
+Press Tab to start from this, or pick a prebuilt deck from Templates.`;
 }
 
 /**
- * Shown only while the deck is empty, never saved: front matter with today's
- * date, the first slide's heading and description, then where to start.
- * No line repeats another's words.
+ * Tab in an empty deck writes the starter out, like accepting an
+ * autocomplete, and leaves the cursor at its end. Anywhere else Tab indents
+ * as usual.
  */
-function buildEmptyEditorHint(today: Date): string {
-  return `---
-title: My Deck
-description: What it covers.
-date: ${toIsoDate(today)}
----
-
-# My Deck
-
-A short description.
-
-Start typing, or pick a prebuilt deck from Templates in the sidebar.`;
+function fillStarterOnTab(starter: string): Extension {
+  return Prec.highest(
+    keymap.of([
+      {
+        key: "Tab",
+        run: (view) => {
+          const fill = fillStarterDeck(view.state, starter);
+          if (!fill) {
+            return false;
+          }
+          view.dispatch(fill);
+          return true;
+        },
+      },
+    ])
+  );
 }
 
 interface MdxEditorProps {
@@ -278,9 +291,10 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === "light";
   // Today's date, fixed for as long as the editor is open.
+  const starterDeck = useMemo(() => buildStarterDeck(new Date()), []);
   const emptyEditorHintText = useMemo(
-    () => buildEmptyEditorHint(new Date()),
-    []
+    () => buildEmptyEditorHint(starterDeck),
+    [starterDeck]
   );
   const emptyEditorHint = useMemo(
     () =>
@@ -294,8 +308,9 @@ export function MdxEditor({ value, onChange }: MdxEditorProps) {
     () => [
       ...(isLight ? lightExtensions : darkExtensions),
       hintLineNumbers(emptyEditorHintText.split("\n").length),
+      fillStarterOnTab(starterDeck),
     ],
-    [emptyEditorHintText, isLight]
+    [emptyEditorHintText, isLight, starterDeck]
   );
 
   return (
