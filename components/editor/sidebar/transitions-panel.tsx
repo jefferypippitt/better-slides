@@ -13,6 +13,10 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { SidePanel } from "@/components/editor/sidebar/panel-card";
+import {
+  SaveStyleButton,
+  type StyleDraftControls,
+} from "@/components/editor/sidebar/style-draft-bar";
 import { Button } from "@/components/ui/button";
 import {
   getSlideTransitionClasses,
@@ -28,12 +32,13 @@ export const TRANSITIONS_PANEL_ID = "deck-transitions-panel";
 const PREVIEW_CLASS = "vt-preview";
 
 export interface TransitionsPanelControls {
-  /** The deck's transition, offered as "Deck" in slide scope. */
   /** Whether the deck or any slide differs from the default transition. */
   canResetAll: boolean;
+  /** Unsaved changes, saved together with Fonts. */
+  draft: StyleDraftControls;
   /** Sets the transition in the current scope; null makes the slide follow the deck. */
   onChange: (transition: SlideTransitionId | null) => void;
-  /** Default transition for the deck, and every slide follows it again. */
+  /** The default transition on every slide, unsaved until Save. */
   onResetAll: () => void;
   /** "slide" edits the selected slide on top of the deck, as Fonts does. */
   scope: "deck" | "slide";
@@ -120,7 +125,7 @@ export function TransitionsPanel({
 }: {
   controls: TransitionsPanelControls;
 }) {
-  const { canResetAll, onChange, onResetAll, scope, slideLabel, value } =
+  const { canResetAll, draft, onChange, onResetAll, scope, slideLabel, value } =
     controls;
   const [previewIndex, setPreviewIndex] = useState(0);
   const isSlideScope = scope === "slide" && Boolean(slideLabel);
@@ -194,17 +199,19 @@ export function TransitionsPanel({
         ))}
       </fieldset>
 
-      <Button
-        className="mt-1"
-        disabled={!canResetAll}
-        onClick={onResetAll}
-        size="sm"
-        title="Default transition on every slide"
-        variant="outline"
-      >
-        Reset All
-        <ArrowCounterClockwiseIcon data-icon="inline-end" />
-      </Button>
+      <div className="mt-1 flex flex-col gap-1.5">
+        <SaveStyleButton draft={draft} />
+        <Button
+          disabled={!canResetAll}
+          onClick={onResetAll}
+          size="sm"
+          title="Default transition on every slide"
+          variant="ghost"
+        >
+          Reset All
+          <ArrowCounterClockwiseIcon data-icon="inline-end" />
+        </Button>
+      </div>
     </SidePanel>
   );
 }

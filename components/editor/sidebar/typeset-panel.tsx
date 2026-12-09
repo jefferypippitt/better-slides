@@ -7,6 +7,10 @@ import {
   ShuffleIcon,
 } from "@phosphor-icons/react";
 import { Fragment, useState } from "react";
+import {
+  SaveStyleButton,
+  type StyleDraftControls,
+} from "@/components/editor/sidebar/style-draft-bar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,7 +30,6 @@ import {
   getTypesetLeadingOption,
   getTypesetMeasureOption,
   getTypesetSizeOption,
-  isDefaultDeckTypography,
   SLIDE_FONT_CATEGORIES,
   SLIDE_FONTS,
   shuffleDeckTypography,
@@ -47,31 +50,19 @@ export type TypographyScope = "deck" | "slide";
 
 /** Everything the panel shows and changes, passed down as one object. */
 export interface TypesetPanelControls {
-  /** Whether any slide differs from the default typography. */
+  /** Whether the deck or any slide differs from the default fonts. */
   canResetAll: boolean;
-  /** The deck's own typography, shown as the "Deck" choice in slide scope. */
-  deckTypography: DeckTypography;
-  /** Slide scope: stop overriding these settings so they follow the deck. */
-  onClearSettings: (settings: TypesetSetting[]) => void;
+  /** Unsaved changes, saved together with Transitions. */
+  draft: StyleDraftControls;
   /** A temporary override shown on the slide while browsing; null clears it. */
   onPreview: (preview: TypographyOverride | null) => void;
-  /** Deck scope: back to the defaults. Slide scope: drop the slide's override. */
-  onReset: () => void;
-  /** Every slide back to the default: resets the deck and drops slide overrides. */
+  /** Default fonts on every slide, unsaved until Save. */
   onResetAll: () => void;
   /** Sets these settings in the current scope. */
   onSettingsChange: (settings: TypographyOverride) => void;
-  /** Settings the selected slide sets for itself. */
-  overridden: ReadonlySet<TypesetSetting>;
-  scope: TypographyScope;
-  /** The selected slide's name; without one only deck scope is offered. */
-  slideLabel?: string;
   /** What the current scope renders with. */
   typography: DeckTypography;
 }
-
-/** Radio value for "follow the deck" in slide scope; never a real setting value. */
-const FOLLOW_DECK = "__deck__";
 
 interface PickerOption {
   fontFamily?: string;
@@ -92,7 +83,6 @@ interface TypesetPickerProps {
   onPreview: (value: string) => void;
   onPreviewEnd: () => void;
   onToggleLock: () => void;
-  overridden: boolean;
   value: string;
   valueFontFamily?: string;
   valueLabel: string;
@@ -111,7 +101,6 @@ function TypesetPicker({
   onPreview,
   onPreviewEnd,
   onToggleLock,
-  overridden,
   value,
   valueFontFamily,
   valueLabel,
@@ -131,14 +120,8 @@ function TypesetPicker({
             type="button"
           >
             <span className="min-w-0">
-              <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <span className="block text-[10px] text-muted-foreground">
                 {label}
-                {overridden && (
-                  <span
-                    className="size-1.5 rounded-full bg-primary"
-                    title="Set on this slide"
-                  />
-                )}
               </span>
               <span className="block truncate font-medium text-xs">
                 {valueLabel}
@@ -260,27 +243,17 @@ export interface TypesetPanelProps {
 export function TypesetPanel({ controls }: TypesetPanelProps) {
   const {
     canResetAll,
-    deckTypography,
-    onClearSettings,
+    draft,
     onPreview,
-    onReset,
     onResetAll,
     onSettingsChange,
-    overridden,
-    scope,
-    slideLabel,
     typography,
   } = controls;
   const [locks, setLocks] = useState<ReadonlySet<TypesetSetting>>(
     () => new Set()
   );
-  const isSlideScope = scope === "slide" && Boolean(slideLabel);
 
   function preview(setting: TypesetSetting, value: string) {
-    if (value === FOLLOW_DECK) {
-      onPreview({ [setting]: deckTypography[setting] });
-      return;
-    }
     const coerced = coerceTypesetValue(setting, value);
     if (coerced !== null) {
       onPreview({ [setting]: coerced });
@@ -289,15 +262,8 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
 
   function commit(setting: TypesetSetting, value: string) {
     onPreview(null);
-    if (value === FOLLOW_DECK) {
-      onClearSettings([setting]);
-      return;
-    }
     const coerced = coerceTypesetValue(setting, value);
-    const unchanged =
-      coerced === typography[setting] &&
-      (!isSlideScope || overridden.has(setting));
-    if (coerced !== null && !unchanged) {
+    if (coerced !== null && coerced !== typography[setting]) {
       onSettingsChange({ [setting]: coerced });
     }
   }
@@ -325,28 +291,7 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
     onSettingsChange(changes as TypographyOverride);
   }
 
-  function groupsFor(
-    setting: TypesetSetting,
-    groups: readonly PickerGroup[]
-  ): readonly PickerGroup[] {
-    if (!isSlideScope) {
-      return groups;
-    }
-    return [
-      {
-        options: [
-          {
-            value: FOLLOW_DECK,
-            label: `Deck · ${getSettingLabel(setting, deckTypography)}`,
-          },
-        ],
-      },
-      ...groups,
-    ];
-  }
-
   function pickerProps(setting: TypesetSetting) {
-    const isOverridden = isSlideScope && overridden.has(setting);
     return {
       label:
         TYPESET_FONT_ROLES.find((role) => role.value === setting)?.label ??
@@ -357,16 +302,12 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
       onPreview: (value: string) => preview(setting, value),
       onPreviewEnd: () => onPreview(null),
       onToggleLock: () => toggleLock(setting),
-      overridden: isOverridden,
-      value: isSlideScope && !isOverridden ? FOLLOW_DECK : typography[setting],
+      value: typography[setting],
       valueLabel: getSettingLabel(setting, typography),
     };
   }
 
   const allLocked = locks.size === TYPESET_SETTINGS.length;
-  const canReset = isSlideScope
-    ? overridden.size > 0
-    : !isDefaultDeckTypography(typography);
 
   return (
     <aside
@@ -377,7 +318,7 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
         {TYPESET_FONT_ROLES.map((role) => (
           <TypesetPicker
-            groups={groupsFor(role.value, FONT_GROUPS)}
+            groups={FONT_GROUPS}
             key={role.value}
             valueFontFamily={getSlideFontFamily(typography[role.value])}
             {...pickerProps(role.value)}
@@ -386,35 +327,25 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
 
         {RHYTHM_PICKERS.map((picker) => (
           <TypesetPicker
-            groups={groupsFor(picker.setting, [{ options: picker.options }])}
+            groups={[{ options: picker.options }]}
             key={picker.setting}
             {...pickerProps(picker.setting)}
           />
         ))}
       </div>
 
+      {/* Shuffle and Reset All change the preview; Save keeps it. */}
       <div className="flex flex-col gap-1.5 border-t p-2">
         <Button
           disabled={allLocked}
           onClick={shuffle}
           size="sm"
-          variant="default"
+          variant="secondary"
         >
           Shuffle
           <ShuffleIcon data-icon="inline-end" />
         </Button>
-        <Button
-          disabled={!canReset}
-          onClick={onReset}
-          size="sm"
-          title={
-            isSlideScope ? "Use the deck's typography on this slide" : undefined
-          }
-          variant="outline"
-        >
-          {isSlideScope ? "Default" : "Reset"}
-          <ArrowCounterClockwiseIcon data-icon="inline-end" />
-        </Button>
+        <SaveStyleButton draft={draft} />
         <Button
           disabled={!canResetAll}
           onClick={() => {
@@ -422,7 +353,7 @@ export function TypesetPanel({ controls }: TypesetPanelProps) {
             onResetAll();
           }}
           size="sm"
-          title="Default typography on every slide"
+          title="Default fonts on every slide"
           variant="ghost"
         >
           Reset All
