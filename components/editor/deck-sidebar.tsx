@@ -451,6 +451,24 @@ export function DeckSidebar({
   const [openPanel, setOpenPanel] = useState<SidebarPanel | null>(() =>
     showElementActions && widgets?.openOnMount ? "widgets" : null
   );
+  // The sidebar stays mounted across Write / Layout. On a switch, a panel
+  // the new view has no row for closes; Fonts and deck settings stay open.
+  const [panelViewMode, setPanelViewMode] = useState(actions.viewMode);
+  if (panelViewMode !== actions.viewMode) {
+    setPanelViewMode(actions.viewMode);
+    setOpenPanel((panel) =>
+      panel === "fonts" || panel === "deck" ? panel : null
+    );
+  }
+  // "Go to slide & upload" in Write's preview switches to Layout and asks
+  // for the Widgets panel.
+  const openWidgetsRequested =
+    showElementActions && Boolean(widgets?.openOnMount);
+  useEffect(() => {
+    if (openWidgetsRequested) {
+      setOpenPanel("widgets");
+    }
+  }, [openWidgetsRequested]);
   // Which deck's settings panel is open, when openPanel is "deck".
   const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null);
   const [keybindDialogOpen, setKeybindDialogOpen] = useState(false);
@@ -640,8 +658,8 @@ export function DeckSidebar({
 
         <div className="border-t px-2 py-2">
           <div className="pb-2">
-            {/* The text view keeps only Fonts, whose changes show in its
-                preview; everything else belongs to Layout and presenting. */}
+            {/* Layout's rows, then Write's, then Fonts: the one row both
+                views have stays last, so the bottom of the list never moves. */}
             {showElementActions && (
               <>
                 <PanelToggleRow
@@ -680,6 +698,12 @@ export function DeckSidebar({
                     panelId={PRESENTER_PANEL_ID}
                   />
                 )}
+                <PanelToggleRow
+                  label="Transitions"
+                  onToggle={() => togglePanel("transitions")}
+                  open={openPanel === "transitions"}
+                  panelId={TRANSITIONS_PANEL_ID}
+                />
               </>
             )}
             {/* Writing from an example is a Write-view job, so Layout
@@ -692,12 +716,6 @@ export function DeckSidebar({
                 panelId={TEMPLATES_PANEL_ID}
               />
             )}
-            <PanelToggleRow
-              label="Fonts"
-              onToggle={() => togglePanel("fonts")}
-              open={openPanel === "fonts"}
-              panelId={TYPESET_PANEL_ID}
-            />
             <DeleteAllDecksRow
               canDelete={Boolean(onDeleteAllDecks)}
               deckCount={decks.length}
@@ -707,14 +725,12 @@ export function DeckSidebar({
               }}
               viewMode={actions.viewMode}
             />
-            {showElementActions && (
-              <PanelToggleRow
-                label="Transitions"
-                onToggle={() => togglePanel("transitions")}
-                open={openPanel === "transitions"}
-                panelId={TRANSITIONS_PANEL_ID}
-              />
-            )}
+            <PanelToggleRow
+              label="Fonts"
+              onToggle={() => togglePanel("fonts")}
+              open={openPanel === "fonts"}
+              panelId={TYPESET_PANEL_ID}
+            />
           </div>
           <div className="-mx-2 mt-2 border-t pt-2">
             <div className="px-2">

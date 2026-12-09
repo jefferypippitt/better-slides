@@ -885,7 +885,7 @@ export function LayoutCanvas({
       {showSectionsSidebar && (
         <aside className="flex w-64 shrink-0 flex-col border-r bg-background">
           <div className="flex h-9 shrink-0 items-center border-b px-3">
-            <p className="font-semibold text-[10px] text-muted-foreground uppercase leading-none">
+            <p className="font-medium text-[0.8rem] text-muted-foreground">
               Sections
             </p>
           </div>

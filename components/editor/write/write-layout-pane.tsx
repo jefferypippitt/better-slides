@@ -5,18 +5,9 @@ import {
   Plus,
   PresentationIcon,
 } from "@phosphor-icons/react";
-import {
-  type DeckActionsControls,
-  DeckSidebar,
-  type NotesRowControls,
-} from "@/components/editor/deck-sidebar";
+import type { DeckActionsControls } from "@/components/editor/deck-sidebar";
 import { LayoutCanvas } from "@/components/editor/layout-canvas";
-import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
-import type {
-  TypesetPanelControls,
-  TypographyScope,
-} from "@/components/editor/sidebar/typeset-panel";
-import type { WidgetsPanelControls } from "@/components/editor/sidebar/widgets-panel";
+import type { TypographyScope } from "@/components/editor/sidebar/typeset-panel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -239,61 +230,39 @@ interface WriteLayoutPaneProps {
   canResetAllSlides: boolean;
   /** Typography shown on the canvas: the saved one plus any hover preview. */
   canvasTypography: DeckTypography;
-  decks: Deck[];
   deckWidgets: Deck["widgets"];
   mdx: string;
-  /** The sidebar's Notes row, which opens the selected slide's notes dialog. */
-  notes: NotesRowControls | undefined;
-  onAddElement: Parameters<typeof DeckSidebar>[0]["onAddElement"];
   onAddSlide: () => void;
   /** Adds a slide for each markdown section that no slide shows yet. */
   onAddUnplacedSections: () => void;
-  onDeleteAllDecks: () => void | Promise<void>;
-  onDeleteDeck: (id: string) => void | Promise<void>;
   onDeleteSlide: (index: number) => void;
   /** Points the Fonts panel back at the whole deck. */
   onEditDeckTypography: () => void;
   onLayoutChange: (canvasLayout: SlideLayout["canvasLayout"]) => void;
-  onRenameDeck: (id: string, newTitle: string) => void;
   /** Clears transitions, typography and notes on every slide and the deck. */
   onResetAllSlides: () => void;
-  onSelectDeck: (id: string) => void;
   onSelectSlide: (index: number) => void;
   slides: SlideLayout[];
-  transitionControls: TransitionsPanelControls;
-  typesetControls: TypesetPanelControls;
   /** Whether Fonts edits the whole deck or only the selected slide. */
   typographyScope: TypographyScope;
   unplacedSectionCount: number;
-  /** Uploaded TSX widgets, shown in the sidebar's Widgets row. */
-  widgets: WidgetsPanelControls;
 }
 
 export function WriteLayoutPane({
-  typesetControls,
   actions,
-  transitionControls,
   canvasTypography,
   activeDeckId,
   activeSlide,
   activeSlideIndex,
   deckWidgets,
-  decks,
   mdx,
-  onAddElement,
   onAddSlide,
   onAddUnplacedSections,
-  onDeleteAllDecks,
-  onDeleteDeck,
   onDeleteSlide,
   onResetAllSlides,
   canResetAllSlides,
   onEditDeckTypography,
   onLayoutChange,
-  notes,
-  widgets,
-  onRenameDeck,
-  onSelectDeck,
   onSelectSlide,
   slides,
   typographyScope,
@@ -302,27 +271,11 @@ export function WriteLayoutPane({
   const isDeckScope = typographyScope === "deck";
   return (
     <div className="flex min-h-0 flex-1">
-      <DeckSidebar
-        actions={actions}
-        activeDeckId={activeDeckId}
-        decks={decks}
-        notes={notes}
-        onAddElement={onAddElement}
-        onDeleteAllDecks={onDeleteAllDecks}
-        onDeleteDeck={onDeleteDeck}
-        onRenameDeck={onRenameDeck}
-        onSelectDeck={onSelectDeck}
-        showElementActions
-        transitionControls={transitionControls}
-        typesetControls={typesetControls}
-        widgets={widgets}
-      />
-
       <aside className="flex w-56 shrink-0 flex-col border-r bg-background">
         <div className="flex h-9 shrink-0 items-center border-b px-3">
           <button
             aria-pressed={isDeckScope}
-            className={`font-semibold text-[10px] uppercase leading-none transition-colors hover:text-foreground ${
+            className={`font-medium text-[0.8rem] transition-colors hover:text-foreground ${
               isDeckScope ? "text-foreground" : "text-muted-foreground"
             }`}
             onClick={onEditDeckTypography}
@@ -382,20 +335,6 @@ export function WriteLayoutPane({
           ))}
         </div>
         <div className="flex flex-col gap-1.5 border-t p-2">
-          {/* Headings written after the deck already had slides aren't on
-              any slide yet; this adds one slide for each. */}
-          {unplacedSectionCount > 0 && slides.length > 0 && (
-            <Button
-              className="w-full"
-              onClick={onAddUnplacedSections}
-              size="sm"
-              title="Add a slide for each markdown section not on a slide yet"
-              variant="outline"
-            >
-              Add {unplacedSectionCount} new{" "}
-              {unplacedSectionCount === 1 ? "section" : "sections"}
-            </Button>
-          )}
           <Button
             className="w-full"
             onClick={onAddSlide}

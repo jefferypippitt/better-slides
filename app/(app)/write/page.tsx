@@ -7,6 +7,7 @@ import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { DeckActionsControls } from "@/components/editor/deck-sidebar";
+import { DeckSidebar } from "@/components/editor/deck-sidebar";
 import type { CanvasBox } from "@/components/editor/layout-canvas";
 import type { TransitionsPanelControls } from "@/components/editor/sidebar/transitions-panel";
 import type {
@@ -1179,68 +1180,68 @@ export default function WritePage() {
         <ThemeToggle size="icon-sm" />
       </div>
 
-      {viewMode === "editor" ? (
-        <WriteEditorPane
+      {/* One sidebar for both views, so toggling Write / Layout keeps its
+          scroll, open panel and signed-in user instead of rebuilding it. */}
+      <div className="flex min-h-0 flex-1">
+        <DeckSidebar
           actions={deckActions}
           activeDeckId={activeDeckId}
           decks={decks}
-          deckWidgets={deckWidgets}
-          editorSubView={editorSubView}
-          MdxEditorComponent={MdxEditor as ComponentType<MdxEditorLikeProps>}
-          mdx={mdx}
-          mdxSections={mdxSections}
-          onDeleteAllDecks={handleDeleteAllDecks}
-          onDeleteDeck={handleDeleteDeck}
-          onMdxChange={setMdx}
-          onRenameDeck={handleRenameDeck}
-          onResolveMissingWidget={handleResolveMissingWidget}
-          onSelectDeck={handleSelectDeck}
-          onSetEditorSubView={setEditorSubView}
-          previewTypography={previewTypography}
-          transitionControls={transitionControls}
-          typesetControls={typesetControls}
-        />
-      ) : (
-        <WriteLayoutPane
-          actions={deckActions}
-          activeDeckId={activeDeckId}
-          activeSlide={displayActiveSlide}
-          activeSlideIndex={activeSlideIndex}
-          canResetAllSlides={
-            displayTransition !== DEFAULT_SLIDE_TRANSITION ||
-            !isDefaultDeckTypography(displayTypography) ||
-            displaySlides.some(
-              (slide) =>
-                slide.transition ||
-                slide.typography ||
-                slide.speakerNotes?.trim()
-            )
-          }
-          canvasTypography={canvasTypography}
-          decks={decks}
-          deckWidgets={deckWidgets}
-          mdx={mdx}
           notes={notesRow}
           onAddElement={handleAddElement}
-          onAddSlide={handleAddSlide}
-          onAddUnplacedSections={handleAddUnplacedSections}
           onDeleteAllDecks={handleDeleteAllDecks}
           onDeleteDeck={handleDeleteDeck}
-          onDeleteSlide={handleDeleteSlide}
-          onEditDeckTypography={handleEditDeckTypography}
-          onLayoutChange={handleSlideLayoutChange}
           onRenameDeck={handleRenameDeck}
-          onResetAllSlides={handleResetAllSlides}
           onSelectDeck={handleSelectDeck}
-          onSelectSlide={handleSelectSlide}
-          slides={displaySlides}
+          showElementActions={viewMode === "layout"}
           transitionControls={transitionControls}
           typesetControls={typesetControls}
-          typographyScope={effectiveTypographyScope}
-          unplacedSectionCount={unplacedSectionCount}
           widgets={widgetsControls}
         />
-      )}
+        {viewMode === "editor" ? (
+          <WriteEditorPane
+            deckWidgets={deckWidgets}
+            editorSubView={editorSubView}
+            MdxEditorComponent={MdxEditor as ComponentType<MdxEditorLikeProps>}
+            mdx={mdx}
+            mdxSections={mdxSections}
+            onMdxChange={setMdx}
+            onResolveMissingWidget={handleResolveMissingWidget}
+            onSetEditorSubView={setEditorSubView}
+            previewTypography={previewTypography}
+          />
+        ) : (
+          <WriteLayoutPane
+            actions={deckActions}
+            activeDeckId={activeDeckId}
+            activeSlide={displayActiveSlide}
+            activeSlideIndex={activeSlideIndex}
+            canResetAllSlides={
+              displayTransition !== DEFAULT_SLIDE_TRANSITION ||
+              !isDefaultDeckTypography(displayTypography) ||
+              displaySlides.some(
+                (slide) =>
+                  slide.transition ||
+                  slide.typography ||
+                  slide.speakerNotes?.trim()
+              )
+            }
+            canvasTypography={canvasTypography}
+            deckWidgets={deckWidgets}
+            mdx={mdx}
+            onAddSlide={handleAddSlide}
+            onAddUnplacedSections={handleAddUnplacedSections}
+            onDeleteSlide={handleDeleteSlide}
+            onEditDeckTypography={handleEditDeckTypography}
+            onLayoutChange={handleSlideLayoutChange}
+            onResetAllSlides={handleResetAllSlides}
+            onSelectSlide={handleSelectSlide}
+            slides={displaySlides}
+            typographyScope={effectiveTypographyScope}
+            unplacedSectionCount={unplacedSectionCount}
+          />
+        )}
+      </div>
 
       {/* Hidden file input for the Widgets panel's upload */}
       <input
