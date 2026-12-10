@@ -12,6 +12,7 @@ const FREE_IMAGE_HOSTS = [
 const nextConfig = {
   experimental: {
     agentUpgrade: "latest",
+    requestInsights: true,
   },
   images: {
     remotePatterns: FREE_IMAGE_HOSTS.map((hostname) => ({
