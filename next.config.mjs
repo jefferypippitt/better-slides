@@ -11,7 +11,7 @@ const FREE_IMAGE_HOSTS = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   experimental: {
-    viewTransition: true,
+    agentUpgrade: "latest",
   },
   images: {
     remotePatterns: FREE_IMAGE_HOSTS.map((hostname) => ({
