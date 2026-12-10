@@ -29,6 +29,26 @@ export const SLIDE_TRANSITIONS = [
     id: "wipe",
     label: "Wipe",
   },
+  {
+    id: "flip",
+    label: "Flip",
+  },
+  {
+    id: "iris",
+    label: "Iris",
+  },
+  {
+    id: "cover",
+    label: "Cover",
+  },
+  {
+    id: "focus",
+    label: "Focus",
+  },
+  {
+    id: "drop",
+    label: "Drop",
+  },
 ] as const;
 
 export type SlideTransitionId = (typeof SLIDE_TRANSITIONS)[number]["id"];

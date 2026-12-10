@@ -201,6 +201,33 @@ function SlideStickers({ slide }: { slide: SlideLayout }) {
  * and speaker notes, on every slide and for the deck. Notes are the presenter's own
  * writing, so it asks first.
  */
+/**
+ * A slide in miniature for the Slides column: a title and subtitle, a rule,
+ * then a picture beside lines of body text. The last line stops short so the
+ * slide number has the bottom-right corner to itself.
+ */
+function SlideSkeleton() {
+  return (
+    <div
+      aria-hidden
+      className="flex h-full w-full flex-col gap-1 rounded-[2px] border border-border/70 p-1.5"
+    >
+      <div className="h-1.5 w-3/5 rounded-full bg-muted-foreground/35" />
+      <div className="h-1 w-2/5 rounded-full bg-muted-foreground/20" />
+      <div className="mt-0.5 h-px w-full bg-border" />
+      <div className="flex min-h-0 flex-1 gap-1.5 pt-0.5">
+        <div className="w-2/5 rounded-[2px] border border-border/70 bg-muted/60" />
+        <div className="flex flex-1 flex-col gap-1">
+          <div className="h-0.75 w-full rounded-full bg-muted-foreground/20" />
+          <div className="h-0.75 w-11/12 rounded-full bg-muted-foreground/20" />
+          <div className="h-0.75 w-4/5 rounded-full bg-muted-foreground/20" />
+          <div className="h-0.75 w-1/2 rounded-full bg-muted-foreground/20" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ResetAllSlidesButton({
   disabled,
   onReset,
@@ -335,14 +362,10 @@ export function WriteLayoutPane({
                         : "border-border group-hover:border-primary/40"
                     }`}
                   >
-                    <div className="h-full w-full space-y-1 rounded-[2px] border border-border/70 p-1">
-                      <div className="h-1 w-2/3 rounded-[2px] border border-border/70" />
-                      <div className="h-1 w-1/2 rounded-[2px] border border-border/70" />
-                      <div className="h-4 w-full rounded-[2px] border border-border/70" />
-                    </div>
+                    <SlideSkeleton />
                     {/* Outlined mono slide number, like the transition preview's. */}
                     <span
-                      className={`absolute top-1.5 right-2 font-mono text-[10px] text-transparent leading-none transition-colors ${
+                      className={`absolute right-2 bottom-1.5 font-mono font-normal text-[10px] text-transparent leading-none transition-colors ${
                         i === activeSlideIndex
                           ? "[-webkit-text-stroke:0.5px_var(--color-foreground)]"
                           : "[-webkit-text-stroke:0.5px_var(--color-muted-foreground)] group-hover:[-webkit-text-stroke:0.5px_var(--color-foreground)]"

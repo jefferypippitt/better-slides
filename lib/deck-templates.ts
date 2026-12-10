@@ -1,4 +1,10 @@
 import { FERMI_PARADOX_MDX } from "./templates/fermi-paradox";
+import { PHOTOSYNTHESIS_LESSON_MDX } from "./templates/photosynthesis-lesson";
+import { QUARTERLY_REVIEW_MDX } from "./templates/quarterly-review";
+import { SOURDOUGH_RECIPE_MDX } from "./templates/sourdough-recipe";
+import { STARTUP_PITCH_MDX } from "./templates/startup-pitch";
+import { TEAM_ONBOARDING_MDX } from "./templates/team-onboarding";
+import { TECH_TALK_MDX } from "./templates/tech-talk";
 import { WELCOME_MDX } from "./templates/welcome";
 
 /**
@@ -27,6 +33,42 @@ export const DECK_TEMPLATES: readonly DeckTemplate[] = [
     category: "Blog",
     title: "Welcome",
     mdx: WELCOME_MDX,
+  },
+  {
+    id: "startup-pitch",
+    category: "Pitch",
+    title: "Seed Pitch",
+    mdx: STARTUP_PITCH_MDX,
+  },
+  {
+    id: "quarterly-review",
+    category: "Report",
+    title: "Q3 Product Review",
+    mdx: QUARTERLY_REVIEW_MDX,
+  },
+  {
+    id: "tech-talk",
+    category: "Talk",
+    title: "Feature Flags in Practice",
+    mdx: TECH_TALK_MDX,
+  },
+  {
+    id: "photosynthesis-lesson",
+    category: "Lesson",
+    title: "How Photosynthesis Works",
+    mdx: PHOTOSYNTHESIS_LESSON_MDX,
+  },
+  {
+    id: "team-onboarding",
+    category: "Guide",
+    title: "Your First Week",
+    mdx: TEAM_ONBOARDING_MDX,
+  },
+  {
+    id: "sourdough-recipe",
+    category: "Recipe",
+    title: "Weekend Sourdough",
+    mdx: SOURDOUGH_RECIPE_MDX,
   },
 ];
 

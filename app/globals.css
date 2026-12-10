@@ -441,6 +441,108 @@ html:has(.legal-section)::-webkit-scrollbar {
   animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
+/*
+ * Flip: the slide turns over like a card. The current slide turns edge-on
+ * in the first half, the next turns in from edge-on in the second.
+ */
+::view-transition-image-pair(.vt-flip) {
+  perspective: 1600px;
+}
+::view-transition-old(.vt-flip) {
+  animation-name: vt-turn-out;
+  animation-duration: calc(var(--slide-vt-duration) / 2);
+  animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+}
+::view-transition-new(.vt-flip) {
+  animation-name: vt-turn-in;
+  animation-duration: calc(var(--slide-vt-duration) / 2);
+  animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
+  animation-delay: calc(var(--slide-vt-duration) / 2);
+}
+::view-transition-old(.vt-flip.vt-forward) {
+  --vt-to-turn: -90deg;
+}
+::view-transition-new(.vt-flip.vt-forward) {
+  --vt-from-turn: 90deg;
+}
+::view-transition-old(.vt-flip.vt-back) {
+  --vt-to-turn: 90deg;
+}
+::view-transition-new(.vt-flip.vt-back) {
+  --vt-from-turn: -90deg;
+}
+
+/*
+ * Iris: forward opens a circle from the centre onto the next slide; back
+ * closes the current slide down to the centre over the previous one.
+ */
+::view-transition-old(.vt-iris.vt-forward) {
+  animation-name: vt-hold;
+}
+::view-transition-new(.vt-iris.vt-forward) {
+  animation-name: vt-iris-open;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+::view-transition-old(.vt-iris.vt-back) {
+  z-index: 1;
+  animation-name: vt-iris-close;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+::view-transition-new(.vt-iris.vt-back) {
+  animation-name: vt-hold;
+}
+
+/*
+ * Cover: forward slides the next slide in over the current one, which
+ * settles back and dims; back lifts the current slide off to the right,
+ * uncovering the previous one underneath.
+ */
+::view-transition-old(.vt-cover.vt-forward) {
+  animation-name: vt-settle;
+}
+::view-transition-new(.vt-cover.vt-forward) {
+  --vt-from: 100% 0;
+  animation-name: vt-move-in;
+}
+::view-transition-old(.vt-cover.vt-back) {
+  --vt-to: 100% 0;
+  z-index: 1;
+  animation-name: vt-move-out;
+}
+::view-transition-new(.vt-cover.vt-back) {
+  animation-name: vt-unsettle;
+}
+
+/* Focus: the current slide blurs away as the next one comes into focus. */
+::view-transition-old(.vt-focus) {
+  animation-name: vt-blur-out;
+}
+::view-transition-new(.vt-focus) {
+  animation-name: vt-blur-in;
+}
+
+/*
+ * Drop: forward drops the next slide in from above with a small bounce as
+ * the current one sinks back; back lifts the current slide away upwards.
+ */
+::view-transition-old(.vt-drop.vt-forward) {
+  animation-name: vt-settle;
+}
+::view-transition-new(.vt-drop.vt-forward) {
+  --vt-from: 0 -100%;
+  animation-name: vt-move-in;
+  animation-timing-function: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+::view-transition-old(.vt-drop.vt-back) {
+  --vt-to: 0 -100%;
+  z-index: 1;
+  animation-name: vt-move-out;
+  animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+}
+::view-transition-new(.vt-drop.vt-back) {
+  animation-name: vt-unsettle;
+}
+
 @keyframes vt-fade-in {
   from {
     opacity: 0;
@@ -479,6 +581,59 @@ html:has(.legal-section)::-webkit-scrollbar {
   }
   to {
     clip-path: inset(0);
+  }
+}
+@keyframes vt-turn-out {
+  to {
+    transform: rotateY(var(--vt-to-turn));
+  }
+}
+@keyframes vt-turn-in {
+  from {
+    transform: rotateY(var(--vt-from-turn));
+  }
+}
+@keyframes vt-iris-open {
+  from {
+    clip-path: circle(0% at 50% 50%);
+  }
+  to {
+    clip-path: circle(75% at 50% 50%);
+  }
+}
+@keyframes vt-iris-close {
+  from {
+    clip-path: circle(75% at 50% 50%);
+  }
+  to {
+    clip-path: circle(0% at 50% 50%);
+  }
+}
+/* The slide underneath steps back and dims while another moves over it. */
+@keyframes vt-settle {
+  to {
+    filter: brightness(0.6);
+    scale: 0.94;
+  }
+}
+@keyframes vt-unsettle {
+  from {
+    filter: brightness(0.6);
+    scale: 0.94;
+  }
+}
+@keyframes vt-blur-out {
+  to {
+    filter: blur(16px);
+    opacity: 0;
+    scale: 1.03;
+  }
+}
+@keyframes vt-blur-in {
+  from {
+    filter: blur(16px);
+    opacity: 0;
+    scale: 0.97;
   }
 }
 /* Keeps the outgoing slide on screen for the length of the transition. */
