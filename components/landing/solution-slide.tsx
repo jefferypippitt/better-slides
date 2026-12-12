@@ -141,6 +141,9 @@ function sectionNode(section: Section): CanvasNode {
   };
 }
 
+/** The landing demo lists only the first few transitions (None, Fade, Slide, Zoom). */
+const LANDING_TRANSITION_COUNT = 4;
+
 /** One slide per heading, as the app splits a deck. */
 const INITIAL_SLIDES: CanvasSlide[] = SECTIONS.map((section) => ({
   id: `slide-${section.id}`,
@@ -272,11 +275,13 @@ export default function SolutionSlide() {
     {
       id: "transitions",
       label: "Transitions",
-      options: SLIDE_TRANSITIONS.map((item) => ({
-        id: item.id,
-        label: item.label,
-        selected: item.id === transition,
-      })),
+      options: SLIDE_TRANSITIONS.slice(0, LANDING_TRANSITION_COUNT).map(
+        (item) => ({
+          id: item.id,
+          label: item.label,
+          selected: item.id === transition,
+        })
+      ),
     },
   ];
 
