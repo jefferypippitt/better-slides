@@ -323,7 +323,7 @@ export function WriteLayoutPane({
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-56 shrink-0 flex-col border-r bg-background">
-        <div className="flex h-9 shrink-0 items-center border-b px-3">
+        <div className="flex h-9 shrink-0 items-center justify-center border-b px-3">
           <button
             aria-pressed={isDeckScope}
             className={`font-medium text-[0.8rem] transition-colors hover:text-foreground ${

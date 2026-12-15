@@ -15,7 +15,7 @@ import {
   type GridViewMode,
   LayoutToolbar,
 } from "@/components/editor/layout-toolbar";
-import { TextColorControl } from "@/components/editor/text-color-control";
+import { TextColorDialog } from "@/components/editor/text-color-control";
 import {
   getMdxComponentByName,
   resolveMdxComponents,
@@ -200,6 +200,7 @@ export function LayoutCanvas({
     xCentered: false,
     yCentered: false,
   });
+  const [colorDialogBoxId, setColorDialogBoxId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const boxesRef = useRef<DeckCanvasBox[]>(initialLayout ?? []);
   const historyRef = useRef<DeckCanvasBox[][]>([]);
@@ -207,8 +208,8 @@ export function LayoutCanvas({
   const selectedImageBox = boxes.find(
     (box) => box.id === selectedBoxId && box.kind === "image"
   );
-  const selectedTextBox = boxes.find(
-    (box) => box.id === selectedBoxId && box.kind === "text"
+  const colorDialogBox = boxes.find(
+    (box) => box.id === colorDialogBoxId && box.kind === "text"
   );
 
   const qrImageUrl = useMemo(() => {
@@ -601,7 +602,9 @@ export function LayoutCanvas({
       if (box.id !== boxId) {
         return box;
       }
-      const currentStyle: CanvasTextStyle = box.textStyle ?? "body";
+      const fallback: CanvasTextStyle =
+        box.kind === "text" ? "subtitle" : "body";
+      const currentStyle: CanvasTextStyle = box.textStyle ?? fallback;
       return { ...box, textStyle: nextTextStyle(currentStyle) };
     });
     applyNextLayout(next);
@@ -614,24 +617,15 @@ export function LayoutCanvas({
     applyNextLayout(next);
   }
 
-  function setBoxTextColor(
-    boxId: string,
-    textColor: string | undefined,
-    options?: { trackHistory?: boolean }
-  ) {
+  function setBoxTextColor(boxId: string, textColor: string | undefined) {
+    const current = boxesRef.current.find((box) => box.id === boxId);
+    if (!current || current.textColor === textColor) {
+      return;
+    }
     const next = boxesRef.current.map((box) =>
       box.id === boxId ? { ...box, textColor } : box
     );
-    applyNextLayout(next, options);
-  }
-
-  /** Records one undo step after live edits made without history (e.g. dragging in the color picker). */
-  function commitPendingHistory() {
-    const lastSnapshot = historyRef.current[historyIndexRef.current];
-    if (lastSnapshot && areLayoutsEqual(lastSnapshot, boxesRef.current)) {
-      return;
-    }
-    pushHistory(boxesRef.current);
+    applyNextLayout(next);
   }
 
   function getCornerResizeClass(edge: ResizeEdge): string {
@@ -892,7 +886,7 @@ export function LayoutCanvas({
       {/* ── Sections sidebar ─────────────────────────────────────────────── */}
       {showSectionsSidebar && (
         <aside className="flex w-64 shrink-0 flex-col border-r bg-background">
-          <div className="flex h-9 shrink-0 items-center border-b px-3">
+          <div className="flex h-9 shrink-0 items-center justify-center border-b px-3">
             <p className="font-medium text-[0.8rem] text-muted-foreground">
               Sections
             </p>
@@ -961,19 +955,6 @@ export function LayoutCanvas({
           onReset={resetLayout}
           onSendBackward={sendBackward}
           onUndo={undo}
-          textColor={
-            selectedTextBox ? (
-              <TextColorControl
-                onCommit={commitPendingHistory}
-                onSelect={(color, { live }) =>
-                  setBoxTextColor(selectedTextBox.id, color, {
-                    trackHistory: !live,
-                  })
-                }
-                value={selectedTextBox.textColor}
-              />
-            ) : undefined
-          }
           toolbarEnd={toolbarEnd}
         />
 
@@ -1103,7 +1084,11 @@ export function LayoutCanvas({
                   isDecorative ||
                   section
                 );
-                const textStyle: CanvasTextStyle = box.textStyle ?? "body";
+                const textStyle: CanvasTextStyle =
+                  box.textStyle ?? (isText ? "subtitle" : "body");
+                const showTextStyleBadge =
+                  isText ||
+                  !(isOrphaned || isSeparator || isComponent || isDecorative);
                 const sectionHeading = section?.heading ?? "";
                 const bodyContent = parseBodyContent(section?.content ?? "");
                 const serializedBody = section
@@ -1159,18 +1144,13 @@ export function LayoutCanvas({
                       height: `${box.h}%`,
                     }}
                   >
-                    {!(
-                      isOrphaned ||
-                      isSeparator ||
-                      isComponent ||
-                      isDecorative
-                    ) && (
+                    {showTextStyleBadge && (
                       <span
                         className={`${BOX_CONTROL_REVEAL_CLASSES} absolute left-1/2 -translate-x-1/2 ${getFloatingControlPosition(box.y)}`}
                         data-nodrag
                       >
                         <span
-                          className={`${BOX_CONTROL_BACKING_CLASSES} shadow-md`}
+                          className={`${BOX_CONTROL_BACKING_CLASSES} gap-1 shadow-md`}
                         >
                           <Button
                             aria-label={`Text style: ${getTextStyleLabel(textStyle)}. Click to change.`}
@@ -1182,6 +1162,29 @@ export function LayoutCanvas({
                           >
                             {getTextStyleLabel(textStyle)}
                           </Button>
+                          {isText && (
+                            <Button
+                              aria-label="Text color. Click to change."
+                              className="text-muted-foreground"
+                              onClick={() => setColorDialogBoxId(box.id)}
+                              size="xs"
+                              title="Change text color"
+                              variant="outline"
+                            >
+                              <span
+                                aria-hidden
+                                className={`size-2.5 rounded-full border border-border ${
+                                  box.textColor ? "" : "bg-foreground"
+                                }`}
+                                style={
+                                  box.textColor
+                                    ? { backgroundColor: box.textColor }
+                                    : undefined
+                                }
+                              />
+                              Color
+                            </Button>
+                          )}
                         </span>
                       </span>
                     )}
@@ -1285,7 +1288,7 @@ export function LayoutCanvas({
                       {isText && (
                         <div className="h-full w-full overflow-hidden">
                           <p
-                            className={`wrap-break-word ${getTextStyleClasses(box.textStyle ?? "subtitle")}`}
+                            className={`wrap-break-word ${getTextStyleClasses(textStyle)}`}
                             style={{ color: box.textColor }}
                           >
                             {box.staticText || "Text box"}
@@ -1398,6 +1401,21 @@ export function LayoutCanvas({
           </div>
         </div>
       </div>
+      <TextColorDialog
+        onOpenChange={(open) => {
+          if (!open) {
+            setColorDialogBoxId(null);
+          }
+        }}
+        onSave={(color) => {
+          if (colorDialogBox) {
+            setBoxTextColor(colorDialogBox.id, color);
+          }
+          setColorDialogBoxId(null);
+        }}
+        open={colorDialogBox !== undefined}
+        value={colorDialogBox?.textColor}
+      />
     </div>
   );
 }

@@ -28,6 +28,14 @@ import type { ShapeType } from "@/lib/shapes";
 
 export type KeybindDialogTarget = "nextKey" | "prevKey";
 
+/** Selected shape stays an outline button; only the fill changes. */
+function shapeChoiceClass(selected: boolean): string {
+  if (!selected) {
+    return "flex-1";
+  }
+  return "flex-1 border-foreground/40 bg-secondary text-secondary-foreground hover:bg-secondary/80 dark:border-foreground/40 dark:bg-secondary dark:text-secondary-foreground dark:hover:bg-secondary/80";
+}
+
 function InvalidUrlHint({
   children,
   show,
@@ -638,32 +646,36 @@ export function DeckSidebarDialogs({
           <div className="flex flex-col gap-3">
             <div className="flex gap-2">
               <Button
-                className="flex-1"
+                aria-pressed={shapeType === "rect"}
+                className={shapeChoiceClass(shapeType === "rect")}
                 onClick={() => onShapeTypeChange("rect")}
-                variant={shapeType === "rect" ? "secondary" : "outline"}
+                variant="outline"
               >
                 Rectangle
               </Button>
               <Button
-                className="flex-1"
+                aria-pressed={shapeType === "circle"}
+                className={shapeChoiceClass(shapeType === "circle")}
                 onClick={() => onShapeTypeChange("circle")}
-                variant={shapeType === "circle" ? "secondary" : "outline"}
+                variant="outline"
               >
                 Circle
               </Button>
             </div>
             <div className="flex gap-2">
               <Button
-                className="flex-1"
+                aria-pressed={shapeType === "triangle"}
+                className={shapeChoiceClass(shapeType === "triangle")}
                 onClick={() => onShapeTypeChange("triangle")}
-                variant={shapeType === "triangle" ? "secondary" : "outline"}
+                variant="outline"
               >
                 Triangle
               </Button>
               <Button
-                className="flex-1"
+                aria-pressed={shapeType === "diamond"}
+                className={shapeChoiceClass(shapeType === "diamond")}
                 onClick={() => onShapeTypeChange("diamond")}
-                variant={shapeType === "diamond" ? "secondary" : "outline"}
+                variant="outline"
               >
                 Diamond
               </Button>

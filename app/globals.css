@@ -72,6 +72,11 @@
   /* Editor and slide-preview surface: one tint lighter than --background. */
   --editor-surface: oklch(0.985 0 0);
   --editor-surface-active: oklch(0.95 0 0);
+  /* Selected and hover lifts sit on the surface, not a fixed accent.
+     Light tints with black: 4% hover, 7% selected. */
+  --overlay: black;
+  --surface-hover: color-mix(in oklab, var(--overlay) 4%, transparent);
+  --surface-active: color-mix(in oklab, var(--overlay) 7%, transparent);
 }
 
 .dark {
@@ -136,10 +141,16 @@
   --spacing: 0.25rem;
   --editor-surface: oklch(0.2 0.0041 106.8174);
   --editor-surface-active: oklch(0.23 0.0041 106.8174);
+  /* Dark lifts with white: 6% hover, 10% selected. */
+  --overlay: white;
+  --surface-hover: color-mix(in oklab, var(--overlay) 6%, transparent);
+  --surface-active: color-mix(in oklab, var(--overlay) 10%, transparent);
 }
 
 @theme inline {
   --color-editor-surface: var(--editor-surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

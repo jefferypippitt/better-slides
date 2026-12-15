@@ -56,8 +56,6 @@ interface LayoutToolbarProps {
   onReset: () => void;
   onSendBackward: () => void;
   onUndo: () => void;
-  /** The text color control, shown when a text box is selected. */
-  textColor?: ReactNode;
   /** Pinned at the right end, clear of the theme button (e.g. Present). */
   toolbarEnd?: ReactNode;
 }
@@ -79,7 +77,6 @@ export function LayoutToolbar({
   onReset,
   onSendBackward,
   onUndo,
-  textColor,
   toolbarEnd,
 }: LayoutToolbarProps) {
   return (
@@ -194,12 +191,6 @@ export function LayoutToolbar({
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-          </>
-        )}
-        {textColor && (
-          <>
-            <ToolbarDivider />
-            {textColor}
           </>
         )}
       </div>

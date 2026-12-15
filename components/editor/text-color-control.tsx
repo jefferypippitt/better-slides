@@ -1,87 +1,119 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { TEXT_COLOR_PRESETS } from "@/lib/text-color";
 
-/** Starting value for the native picker when the box uses the theme color. */
+/** Starting value for the native picker when the draft uses the theme color. */
 const PICKER_FALLBACK_COLOR = "#000000";
 
-interface TextColorControlProps {
-  /** Records a single undo step once a live picker drag is finished. */
-  onCommit: () => void;
-  /** `live` is true while dragging in the native picker (no undo step yet). */
-  onSelect: (color: string | undefined, options: { live: boolean }) => void;
+interface TextColorDialogProps {
+  onOpenChange: (open: boolean) => void;
+  /** Writes the color once. `undefined` keeps the theme color. */
+  onSave: (color: string | undefined) => void;
+  open: boolean;
   value: string | undefined;
 }
 
-export function TextColorControl({
-  onCommit,
-  onSelect,
+/** Color picker for a text box, opened from the canvas Color badge. */
+export function TextColorDialog({
+  onOpenChange,
+  onSave,
+  open,
   value,
-}: TextColorControlProps) {
-  const isDefault = value === undefined;
-  const isPreset = TEXT_COLOR_PRESETS.some((preset) => preset.value === value);
+}: TextColorDialogProps) {
+  const [draft, setDraft] = useState(value);
+  const isDefault = draft === undefined;
+  const isPreset = TEXT_COLOR_PRESETS.some((preset) => preset.value === draft);
   const isCustom = !(isDefault || isPreset);
 
+  useEffect(() => {
+    if (open) {
+      setDraft(value);
+    }
+  }, [open, value]);
+
   return (
-    <>
-      <span className="shrink-0 font-medium text-[0.8rem] text-muted-foreground">
-        Text color
-      </span>
-      <div className="flex items-center gap-1">
-        <button
-          aria-pressed={isDefault}
-          className={`h-7 rounded-[min(var(--radius-md),12px)] border px-2 text-[0.8rem] ${
-            isDefault
-              ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:bg-muted"
-          }`}
-          onClick={() => onSelect(undefined, { live: false })}
-          type="button"
-        >
-          Default
-        </button>
-        {TEXT_COLOR_PRESETS.map((preset) => {
-          const isActive = preset.value === value;
-          return (
-            <button
-              aria-label={preset.label}
-              aria-pressed={isActive}
-              className={`size-3.5 rounded-full ring-offset-1 ring-offset-background transition hover:scale-110 ${
-                isActive ? "ring-2 ring-foreground" : ""
-              }`}
-              key={preset.value}
-              onClick={() => onSelect(preset.value, { live: false })}
-              style={{ backgroundColor: preset.value }}
-              title={preset.label}
-              type="button"
-            />
-          );
-        })}
-        <label
-          className={`relative ml-0.5 flex size-4 cursor-pointer items-center justify-center overflow-hidden rounded-full ring-offset-1 ring-offset-background ${
-            isCustom ? "ring-2 ring-foreground" : "ring-1 ring-border"
-          }`}
-          title="Custom color"
-        >
+    <Dialog onOpenChange={onOpenChange} open={open}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Text color</DialogTitle>
+          <DialogDescription>
+            Choose a color, then save. Default uses the theme color.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          {TEXT_COLOR_PRESETS.map((preset) => {
+            const isActive = preset.value === draft;
+            return (
+              <button
+                aria-label={preset.label}
+                aria-pressed={isActive}
+                className={`size-7 rounded-full ring-offset-2 ring-offset-background transition hover:scale-110 ${
+                  isActive ? "ring-2 ring-foreground" : "ring-1 ring-border"
+                }`}
+                key={preset.value}
+                onClick={() => setDraft(preset.value)}
+                style={{ backgroundColor: preset.value }}
+                title={preset.label}
+                type="button"
+              />
+            );
+          })}
+        </div>
+        <label className="flex items-center gap-3 text-sm">
+          <span className="text-muted-foreground">Custom</span>
           <span
-            aria-hidden
-            className="size-full"
-            style={{
-              background: isCustom
-                ? value
-                : "conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444)",
-            }}
-          />
-          <input
-            aria-label="Custom text color"
-            className="absolute inset-0 cursor-pointer opacity-0"
-            onBlur={onCommit}
-            onChange={(e) => onSelect(e.target.value, { live: true })}
-            type="color"
-            value={value ?? PICKER_FALLBACK_COLOR}
-          />
+            className={`relative size-8 overflow-hidden rounded-md ring-offset-2 ring-offset-background ${
+              isCustom ? "ring-2 ring-foreground" : "ring-1 ring-border"
+            }`}
+          >
+            <span
+              aria-hidden
+              className="block size-full"
+              style={{
+                background: isCustom
+                  ? draft
+                  : "conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #a855f7, #ef4444)",
+              }}
+            />
+            <input
+              aria-label="Custom text color"
+              className="absolute inset-0 cursor-pointer opacity-0"
+              onChange={(event) => setDraft(event.target.value)}
+              type="color"
+              value={draft ?? PICKER_FALLBACK_COLOR}
+            />
+          </span>
+          <span
+            className="font-medium text-lg leading-none"
+            style={draft ? { color: draft } : undefined}
+          >
+            Sample
+          </span>
         </label>
-      </div>
-    </>
+        <DialogFooter>
+          <Button
+            aria-pressed={isDefault}
+            onClick={() => setDraft(undefined)}
+            type="button"
+            variant={isDefault ? "secondary" : "outline"}
+          >
+            Default
+          </Button>
+          <Button onClick={() => onSave(draft)} type="button">
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

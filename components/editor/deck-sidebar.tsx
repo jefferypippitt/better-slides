@@ -97,9 +97,13 @@ export interface NotesRowControls {
   open: boolean;
 }
 
-/** Makes the selected view obvious; the outline toggle alone is faint. */
+/**
+ * Selected tab uses the same surface lift as the open deck: a light tint in
+ * light mode, a white tint in dark mode. Hover stays the quieter step, and
+ * the selected tab keeps its lift while the pointer is on it.
+ */
 export const VIEW_TOGGLE_CLASSES =
-  "flex-1 text-muted-foreground data-[state=on]:bg-accent data-[state=on]:text-foreground";
+  "flex-1 text-muted-foreground hover:bg-surface-hover hover:text-foreground aria-pressed:bg-surface-active data-[state=on]:bg-surface-active data-[state=on]:text-foreground data-[state=on]:hover:bg-surface-active";
 
 /** Which editor view is showing: the markdown text or the slide layout. */
 export type WriteViewMode = "editor" | "layout";
@@ -231,10 +235,10 @@ function DeckListItem({
   settingsOpen: boolean;
 }) {
   const itemClasses = active
-    ? "border-accent/50 bg-accent/60"
-    : "hover:bg-accent/30";
+    ? "border-foreground/20 bg-surface-active"
+    : "hover:bg-surface-hover";
   const titleClasses = active
-    ? "text-accent-foreground"
+    ? "text-foreground"
     : "text-muted-foreground hover:text-foreground";
   return (
     <li>
@@ -245,6 +249,7 @@ function DeckListItem({
       >
         <ItemContent className="min-w-0">
           <button
+            aria-current={active ? "true" : undefined}
             className={`w-full truncate rounded-md px-2 py-0.5 text-left text-xs transition-colors ${titleClasses}`}
             onClick={onSelect}
             type="button"
