@@ -26,6 +26,8 @@ export interface RemoteSlideState {
   ended?: boolean;
   slide: number;
   source?: string;
+  /** 0-based beat on this slide. Missing means the first beat. */
+  step?: number;
   total: number;
   version?: number;
   viewers?: number;
@@ -69,7 +71,7 @@ export class PresenterSyncClient {
   private readonly role: SyncRole;
   /** Newest version the server gave one of this view's own changes. */
   private ownVersion = 0;
-  private queued: { slide: number; total: number } | null = null;
+  private queued: { slide: number; step: number; total: number } | null = null;
   private sending = false;
   /** Newest update from another view that arrived while sending. */
   private held: RemoteSlideState | null = null;
@@ -92,12 +94,12 @@ export class PresenterSyncClient {
       options.fetchImpl ?? ((input, init) => fetch(input, init) as never);
   }
 
-  /** Tells the other views this view moved to `slide`. */
-  publish(slide: number, total: number): void {
+  /** Tells the other views this view moved to `slide` at `step`. */
+  publish(slide: number, total: number, step = 0): void {
     if (this.ended) {
       return;
     }
-    this.queued = { slide, total };
+    this.queued = { slide, step, total };
     this.flush().catch(() => undefined);
   }
 
@@ -109,7 +111,7 @@ export class PresenterSyncClient {
     if (this.ended) {
       return;
     }
-    this.queued = { slide: 0, total };
+    this.queued = { slide: 0, step: 0, total };
     this.ended = true;
     this.flush().catch(() => undefined);
   }

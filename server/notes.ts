@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
+import { getDeckClickStepCounts } from "@/lib/click-steps";
 import { isValidDeckShare } from "@/lib/deck-share";
 import { getDeck, getDeckForUser } from "@/lib/decks";
 import { verifyPresenterToken } from "@/lib/presenter-token";
@@ -8,6 +9,7 @@ import { getSpeakerNotesForDeck } from "@/lib/speaker-notes";
 
 export interface NotesPageData {
   notes: (string | null)[];
+  stepsPerSlide: number[];
   syncEndpoint: string;
 }
 
@@ -44,7 +46,11 @@ export async function getNotesPageData(
       return null;
     }
     const syncEndpoint = `/api/notes-sync?deckId=${encodeURIComponent(deckId)}&${accessQuery}`;
-    return { notes: getSpeakerNotesForDeck(deck), syncEndpoint };
+    return {
+      notes: getSpeakerNotesForDeck(deck),
+      stepsPerSlide: getDeckClickStepCounts(deck),
+      syncEndpoint,
+    };
   }
 
   let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
@@ -64,6 +70,7 @@ export async function getNotesPageData(
 
   return {
     notes: getSpeakerNotesForDeck(deck),
+    stepsPerSlide: getDeckClickStepCounts(deck),
     syncEndpoint: `/api/notes-sync?deckId=${encodeURIComponent(deckId)}`,
   };
 }

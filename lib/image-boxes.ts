@@ -49,7 +49,9 @@ export function createMarkdownImageBox(
   id: string,
   sectionId: string,
   image: MarkdownImage,
-  frame: Frame
+  frame: Frame,
+  /** Click beat this picture waits for. 0 means it is visible immediately. */
+  step = 0
 ): CanvasBox {
   return {
     id,
@@ -59,6 +61,7 @@ export function createMarkdownImageBox(
     imageFit: "contain",
     ...(image.alt ? { imageAlt: image.alt } : {}),
     ...(image.caption ? { imageCaption: image.caption } : {}),
+    ...(step > 0 ? { step } : {}),
     ...frame,
   };
 }

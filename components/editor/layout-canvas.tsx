@@ -25,6 +25,7 @@ import { FitToBox } from "@/components/mdx/fit-to-box";
 import { CanvasImage } from "@/components/slides/canvas-image";
 import { ShaderBackground } from "@/components/slides/shader-background";
 import { Button } from "@/components/ui/button";
+import { joinClickSteps } from "@/lib/click-steps";
 import {
   CORNER_RADIUS_CLASSES,
   type CornerRadius,
@@ -299,12 +300,14 @@ export function LayoutCanvas({
         sections.map(async (section) => {
           // A widget or image with its own box is drawn there, not in the
           // text too.
-          const body = removeMarkdownImages(
-            removeWidgetTags(
-              stripSectionHeading(section.content),
-              widgetBoxNames
-            ),
-            imageBoxUrls
+          const body = joinClickSteps(
+            removeMarkdownImages(
+              removeWidgetTags(
+                stripSectionHeading(section.content),
+                widgetBoxNames
+              ),
+              imageBoxUrls
+            )
           );
           if (!body) {
             return null;
@@ -445,9 +448,14 @@ export function LayoutCanvas({
     paragraphs: string[];
     listItems: string[];
   } {
-    const raw = removeMarkdownImages(
-      removeWidgetTags(stripSectionHeading(content), getWidgetBoxNames(boxes)),
-      getImageBoxUrls(boxes)
+    const raw = joinClickSteps(
+      removeMarkdownImages(
+        removeWidgetTags(
+          stripSectionHeading(content),
+          getWidgetBoxNames(boxes)
+        ),
+        getImageBoxUrls(boxes)
+      )
     );
     const lines = raw
       .split("\n")
@@ -918,8 +926,7 @@ export function LayoutCanvas({
                   {section.heading}
                 </p>
                 <p className="line-clamp-2 text-[9px] text-muted-foreground leading-relaxed">
-                  {section.content
-                    .replace(HEADING_LINE_RE, "")
+                  {joinClickSteps(section.content.replace(HEADING_LINE_RE, ""))
                     .trim()
                     .slice(0, 100)}
                 </p>

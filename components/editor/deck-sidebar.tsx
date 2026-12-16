@@ -7,6 +7,10 @@ import {
   useAccountActions,
 } from "@/components/editor/sidebar/account-menu";
 import {
+  CLICK_STEPS_PANEL_ID,
+  ClickStepsPanel,
+} from "@/components/editor/sidebar/click-steps-panel";
+import {
   DECK_SETTINGS_PANEL_ID,
   DeckSettingsPanel,
 } from "@/components/editor/sidebar/deck-settings-panel";
@@ -89,7 +93,26 @@ type SidebarPanel =
   | "shaders"
   | "templates"
   | "themes"
+  | "click-steps"
   | "deck";
+
+/** These rows exist in both Write and Layout, so their panels stay open across a switch. */
+function panelStaysOpenAcrossViews(panel: SidebarPanel | null): boolean {
+  return panel === "fonts" || panel === "deck";
+}
+
+function ClickStepsPanelSlot({
+  openPanel,
+  writeView,
+}: {
+  openPanel: SidebarPanel | null;
+  writeView: boolean;
+}) {
+  if (!(writeView && openPanel === "click-steps")) {
+    return null;
+  }
+  return <ClickStepsPanel />;
+}
 
 /** The Notes row opens the selected slide's notes dialog, not a panel. */
 export interface NotesRowControls {
@@ -502,9 +525,7 @@ export function DeckSidebar({
   const [panelViewMode, setPanelViewMode] = useState(actions.viewMode);
   if (panelViewMode !== actions.viewMode) {
     setPanelViewMode(actions.viewMode);
-    setOpenPanel((panel) =>
-      panel === "fonts" || panel === "deck" ? panel : null
-    );
+    setOpenPanel((panel) => (panelStaysOpenAcrossViews(panel) ? panel : null));
   }
   // "Go to slide & upload" in Write's preview switches to Layout and asks
   // for the Widgets panel.
@@ -759,14 +780,22 @@ export function DeckSidebar({
               </>
             )}
             {/* Writing from an example is a Write-view job, so Layout
-                hides it. */}
+                hides these. */}
             {writeView && (
-              <PanelToggleRow
-                label="Templates"
-                onToggle={() => togglePanel("templates")}
-                open={templatesPanelOpen}
-                panelId={TEMPLATES_PANEL_ID}
-              />
+              <>
+                <PanelToggleRow
+                  label="Templates"
+                  onToggle={() => togglePanel("templates")}
+                  open={templatesPanelOpen}
+                  panelId={TEMPLATES_PANEL_ID}
+                />
+                <PanelToggleRow
+                  label="Click Steps"
+                  onToggle={() => togglePanel("click-steps")}
+                  open={openPanel === "click-steps"}
+                  panelId={CLICK_STEPS_PANEL_ID}
+                />
+              </>
             )}
             <PanelToggleRow
               label="Fonts"
@@ -894,6 +923,8 @@ export function DeckSidebar({
           onRename={(title) => onRenameDeck(settingsDeck.id, title)}
         />
       )}
+
+      <ClickStepsPanelSlot openPanel={openPanel} writeView={writeView} />
 
       {openPanel === "fonts" && <TypesetPanel controls={typesetControls} />}
 

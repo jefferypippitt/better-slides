@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Tweet } from "react-tweet";
-import { ClientMdxRenderer } from "@/components/mdx/client-mdx-renderer";
 import { ClientWidgetSlot } from "@/components/mdx/client-widget-slot";
 import { FitToBox } from "@/components/mdx/fit-to-box";
+import {
+  ClickStepGate,
+  ClickSteppedMdx,
+} from "@/components/present/click-step";
 import { SlideTransitionFrame } from "@/components/present/slide-transition-frame";
 import { TimerBox } from "@/components/present/timer-box";
 import { CanvasImage } from "@/components/slides/canvas-image";
@@ -159,18 +162,19 @@ function renderCanvasBox({
       return null;
     }
     return (
-      <div
-        className={`absolute overflow-hidden ${CORNER_RADIUS_CLASSES[box.cornerRadius ?? DEFAULT_CORNER_RADIUS]}`}
-        key={box.id}
-        style={{
-          height: `${box.h}%`,
-          left: `${box.x}%`,
-          top: `${box.y}%`,
-          width: `${box.w}%`,
-        }}
-      >
-        <CanvasImage box={box} />
-      </div>
+      <ClickStepGate key={box.id} slideNumber={slideIndex + 1} step={box.step}>
+        <div
+          className={`absolute overflow-hidden ${CORNER_RADIUS_CLASSES[box.cornerRadius ?? DEFAULT_CORNER_RADIUS]}`}
+          style={{
+            height: `${box.h}%`,
+            left: `${box.x}%`,
+            top: `${box.y}%`,
+            width: `${box.w}%`,
+          }}
+        >
+          <CanvasImage box={box} />
+        </div>
+      </ClickStepGate>
     );
   }
 
@@ -383,6 +387,7 @@ function renderCanvasBox({
       <SectionBoxContent
         imageBoxUrls={imageBoxUrls}
         section={section}
+        slideNumber={slideIndex + 1}
         textStyle={textStyle}
         uploadedWidgets={uploadedWidgets}
         widgetBoxNames={widgetBoxNames}
@@ -394,12 +399,14 @@ function renderCanvasBox({
 function SectionBoxContent({
   imageBoxUrls,
   section,
+  slideNumber,
   textStyle,
   uploadedWidgets,
   widgetBoxNames,
 }: {
   imageBoxUrls: string[];
   section: MarkdownSection;
+  slideNumber: number;
   textStyle: "title" | "subtitle" | "body";
   uploadedWidgets: { compiledJs: string; componentName: string }[];
   widgetBoxNames: string[];
@@ -430,8 +437,9 @@ function SectionBoxContent({
         {section.heading}
       </p>
       {bodyMdx && (
-        <ClientMdxRenderer
+        <ClickSteppedMdx
           className={SLIDE_MARKDOWN_BODY_CLASSES}
+          slideNumber={slideNumber}
           source={bodyMdx}
           typeset
           uploadedWidgets={uploadedWidgets}
@@ -565,8 +573,9 @@ export default async function SlidePage({ params }: Props) {
       <div className={PRESENT_FRAME_CLASSES} style={frameStyle}>
         <ShaderBackground settings={deck.shaderSettings} shader={deck.shader} />
         <Slide className="h-full w-full">
-          <ClientMdxRenderer
+          <ClickSteppedMdx
             className={STANDARD_SLIDE_MARKDOWN_CLASSES}
+            slideNumber={slideIndex + 1}
             source={source}
             typeset
             uploadedWidgets={uploadedWidgets}

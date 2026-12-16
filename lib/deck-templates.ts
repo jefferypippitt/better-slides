@@ -1,4 +1,5 @@
 import { FERMI_PARADOX_MDX } from "./templates/fermi-paradox";
+import { MARS_LETTER_MDX } from "./templates/mars-letter";
 import { PHOTOSYNTHESIS_LESSON_MDX } from "./templates/photosynthesis-lesson";
 import { QUARTERLY_REVIEW_MDX } from "./templates/quarterly-review";
 import { SOURDOUGH_RECIPE_MDX } from "./templates/sourdough-recipe";
@@ -22,6 +23,12 @@ export interface DeckTemplate {
 }
 
 export const DECK_TEMPLATES: readonly DeckTemplate[] = [
+  {
+    id: "mars-letter",
+    category: "Story",
+    title: "The Mars Letter",
+    mdx: MARS_LETTER_MDX,
+  },
   {
     id: "fermi-paradox",
     category: "Article",

@@ -124,8 +124,10 @@ function rehypeImages() {
  * GitHub Flavored Markdown (tables, ~~strikethrough~~, task lists, footnotes,
  * autolinks), captioned and sized images and, when the source uses `$$…$$`, math
  * rendered as native MathML, and syntax highlighting for fenced code blocks
- * with a language tag. The math and highlighting plugins load only for slides
- * that need them, since KaTeX and the grammars are large.
+ * with a language tag. A line that is only `+++` is a click step: presenting
+ * reveals the next part before advancing the slide. The math and highlighting
+ * plugins load only for slides that need them, since KaTeX and the grammars
+ * are large.
  */
 async function getMdxOptions(source: string): Promise<MdxOptions> {
   const remarkPlugins: NonNullable<MdxOptions["remarkPlugins"]> = [remarkGfm];

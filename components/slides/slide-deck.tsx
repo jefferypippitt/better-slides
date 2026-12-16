@@ -3,6 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ClickStepProvider } from "@/components/present/click-step";
+import { advanceClickPosition, stepCountsForSlides } from "@/lib/click-steps";
 import {
   DEFAULT_NAVIGATION_KEYBINDS,
   loadNavigationKeybinds,
@@ -24,6 +26,8 @@ interface SlideDeckProps {
   showProgress?: boolean;
   slides: ReactNode[];
   speakerNotes?: (string | ReactNode | null)[];
+  /** Beats on each slide, in slide order. A missing slide counts as one beat. */
+  stepsPerSlide?: readonly number[];
   syncEndpoint?: string;
 }
 
@@ -31,6 +35,22 @@ interface SlideDeckProps {
 interface NavigateOptions {
   /** Moved because another view did; do not send it back to the server. */
   fromRemote?: boolean;
+  /** Beat to show on the target slide. Omitted means the first beat. */
+  step?: number;
+}
+
+function directionForKey(
+  key: string,
+  nextKey: string,
+  prevKey: string
+): "next" | "prev" | null {
+  if (key === nextKey) {
+    return "next";
+  }
+  if (key === prevKey) {
+    return "prev";
+  }
+  return null;
 }
 
 const SLIDE_INDEX_RE = /\/(\d+)$/;
@@ -42,6 +62,7 @@ export function SlideDeck({
   children,
   basePath = "/slides",
   slides,
+  stepsPerSlide = [],
   syncEndpoint,
 }: SlideDeckProps) {
   const router = useRouter();
@@ -63,7 +84,30 @@ export function SlideDeck({
   const [navigationKeybinds, setNavigationKeybinds] = useState(
     DEFAULT_NAVIGATION_KEYBINDS
   );
+  /** Beat revealed on each slide. Missing means the first beat. */
+  const [stepBySlide, setStepBySlide] = useState<
+    Readonly<Record<number, number>>
+  >({});
+  const stepBySlideRef = useRef(stepBySlide);
+  const stepsPerSlideRef = useRef(stepsPerSlide);
   const total = slides.length;
+  const totalRef = useRef(total);
+  stepsPerSlideRef.current = stepsPerSlide;
+  totalRef.current = total;
+
+  const stepFor = useCallback(
+    (page: number) => stepBySlideRef.current[page] ?? 0,
+    []
+  );
+
+  const rememberStep = useCallback((page: number, step: number) => {
+    if (stepBySlideRef.current[page] === step) {
+      return;
+    }
+    const next = { ...stepBySlideRef.current, [page]: step };
+    stepBySlideRef.current = next;
+    setStepBySlide(next);
+  }, []);
 
   const getChannelName = useCallback(() => {
     if (!syncEndpoint) {
@@ -98,44 +142,63 @@ export function SlideDeck({
     };
   }, []);
 
-  /** Tells notes windows in this browser which slide the deck is on. */
+  /** Tells notes windows in this browser which slide and beat the deck is on. */
   const broadcastState = useCallback(
-    (page: number) => {
+    (page: number, step: number) => {
       const channelName = getChannelName();
       if (!channelName) {
         return;
       }
       const channel = new BroadcastChannel(channelName);
-      channel.postMessage({ kind: "state", slide: page, total });
+      channel.postMessage({ kind: "state", slide: page, step, total });
       channel.close();
     },
     [getChannelName, total]
   );
 
+  const holdIfNavigating = useCallback(
+    (page: number, step: number, options: NavigateOptions) => {
+      if (!isNavigatingRef.current) {
+        return false;
+      }
+      // Mid-transition: remember only the latest target and go there next.
+      const sameTarget =
+        page === projectedPageRef.current && step === stepFor(page);
+      pendingTargetRef.current = sameTarget
+        ? null
+        : { page, options: { ...options, step } };
+      return true;
+    },
+    [stepFor]
+  );
+
   const navigateToPage = useCallback(
     async (targetPage: number, options: NavigateOptions = {}) => {
       const boundedPage = Math.max(1, Math.min(targetPage, total));
-      if (isNavigatingRef.current) {
-        // Mid-transition: remember only the latest target and go there next.
-        pendingTargetRef.current =
-          boundedPage === projectedPageRef.current
-            ? null
-            : { page: boundedPage, options };
+      const targetStep = options.step ?? 0;
+      if (holdIfNavigating(boundedPage, targetStep, options)) {
         return;
       }
 
       const fromPage = projectedPageRef.current;
-      if (boundedPage === fromPage) {
+      const samePage = boundedPage === fromPage;
+      if (samePage && targetStep === stepFor(boundedPage)) {
+        return;
+      }
+
+      // Record the beat before moving so the incoming slide opens on it,
+      // and the slide still on screen keeps the beat it already had.
+      rememberStep(boundedPage, targetStep);
+      broadcastState(boundedPage, targetStep);
+      if (!options.fromRemote) {
+        syncClientRef.current?.publish(boundedPage, total, targetStep);
+      }
+      if (samePage) {
         return;
       }
 
       isNavigatingRef.current = true;
       projectedPageRef.current = boundedPage;
-      // Tell other views straight away, not after the transition.
-      broadcastState(boundedPage);
-      if (!options.fromRemote) {
-        syncClientRef.current?.publish(boundedPage, total);
-      }
 
       pushedPagesRef.current.add(boundedPage);
       try {
@@ -148,14 +211,26 @@ export function SlideDeck({
         isNavigatingRef.current = false;
         const queued = pendingTargetRef.current;
         pendingTargetRef.current = null;
-        if (queued && queued.page !== projectedPageRef.current) {
+        if (
+          queued &&
+          (queued.page !== projectedPageRef.current ||
+            (queued.options.step ?? 0) !== stepFor(queued.page))
+        ) {
           navigateToPage(queued.page, queued.options).catch(() => {
             // ignore queued navigation errors
           });
         }
       }
     },
-    [basePath, broadcastState, router, total]
+    [
+      basePath,
+      broadcastState,
+      holdIfNavigating,
+      rememberStep,
+      router,
+      stepFor,
+      total,
+    ]
   );
 
   // Remote updates arrive through long-lived listeners; they call the latest
@@ -174,9 +249,11 @@ export function SlideDeck({
     const client = new PresenterSyncClient({
       endpoint: syncEndpoint,
       onRemote: (state: RemoteSlideState) => {
-        navigateRef.current(state.slide, { fromRemote: true }).catch(() => {
-          // ignore remote navigation errors
-        });
+        navigateRef
+          .current(state.slide, { fromRemote: true, step: state.step ?? 0 })
+          .catch(() => {
+            // ignore remote navigation errors
+          });
       },
     });
     syncClientRef.current = client;
@@ -207,8 +284,9 @@ export function SlideDeck({
     }
     announcedRef.current = true;
     projectedPageRef.current = page;
-    broadcastState(page);
-    syncClientRef.current?.publish(page, total);
+    const step = stepBySlideRef.current[page] ?? 0;
+    broadcastState(page, step);
+    syncClientRef.current?.publish(page, total, step);
   }, [broadcastState, getUrlPage, total]);
 
   // Exit: end the presentation through the sync client, so "ended" goes out
@@ -232,7 +310,8 @@ export function SlideDeck({
       return;
     }
     const id = setInterval(() => {
-      broadcastState(projectedPageRef.current);
+      const page = projectedPageRef.current;
+      broadcastState(page, stepBySlideRef.current[page] ?? 0);
     }, HEARTBEAT_MS);
     return () => clearInterval(id);
   }, [broadcastState, syncEndpoint]);
@@ -247,7 +326,7 @@ export function SlideDeck({
     const channel = new BroadcastChannel(channelName);
     const onMessage = (event: MessageEvent<unknown>) => {
       const message = event.data as
-        | { kind?: "control"; slide?: number; total?: number }
+        | { kind?: "control"; slide?: number; step?: number; total?: number }
         | { kind?: "request-state" }
         | undefined;
 
@@ -256,9 +335,11 @@ export function SlideDeck({
       }
 
       if (message.kind === "request-state") {
+        const page = projectedPageRef.current;
         channel.postMessage({
           kind: "state",
-          slide: projectedPageRef.current,
+          slide: page,
+          step: stepBySlideRef.current[page] ?? 0,
           total,
         });
         return;
@@ -268,9 +349,11 @@ export function SlideDeck({
         return;
       }
 
-      navigateRef.current(message.slide).catch(() => {
-        // ignore remote control navigation errors
-      });
+      navigateRef
+        .current(message.slide, { step: message.step ?? 0 })
+        .catch(() => {
+          // ignore remote control navigation errors
+        });
     };
 
     channel.addEventListener("message", onMessage);
@@ -328,18 +411,27 @@ export function SlideDeck({
         return;
       }
 
-      const normalizedKey = normalizeNavigationKey(e.key);
-      if (normalizedKey === navigationKeybinds.nextKey) {
-        e.preventDefault();
-        navigateRef.current(projectedPageRef.current + 1).catch(() => {
-          // ignore keyboard navigation errors
-        });
-      } else if (normalizedKey === navigationKeybinds.prevKey) {
-        e.preventDefault();
-        navigateRef.current(projectedPageRef.current - 1).catch(() => {
-          // ignore keyboard navigation errors
-        });
+      const direction = directionForKey(
+        normalizeNavigationKey(e.key),
+        navigationKeybinds.nextKey,
+        navigationKeybinds.prevKey
+      );
+      if (!direction) {
+        return;
       }
+      e.preventDefault();
+      const page = projectedPageRef.current;
+      const position = advanceClickPosition(
+        { slide: page, step: stepBySlideRef.current[page] ?? 0 },
+        direction,
+        stepCountsForSlides(stepsPerSlideRef.current, totalRef.current)
+      );
+      if (!position) {
+        return;
+      }
+      navigateRef.current(position.slide, { step: position.step }).catch(() => {
+        // ignore keyboard navigation errors
+      });
     }
 
     window.addEventListener("keydown", handleKeyDown);
@@ -348,5 +440,7 @@ export function SlideDeck({
     };
   }, [navigationKeybinds]);
 
-  return <>{children}</>;
+  return (
+    <ClickStepProvider stepBySlide={stepBySlide}>{children}</ClickStepProvider>
+  );
 }

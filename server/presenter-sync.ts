@@ -41,6 +41,8 @@ export interface SyncState {
   slide: number;
   /** Which open view made this change, so it can ignore its own echo. */
   source?: string;
+  /** 0-based beat on this slide. */
+  step?: number;
   total: number;
   /**
    * Increases with every change to this deck, in the order the server
@@ -161,6 +163,7 @@ export async function getPresenterSyncResponse(
   if (state?.slide === 0) {
     return NextResponse.json({
       slide: 0,
+      step: 0,
       total: state.total,
       viewers,
       ended: true,
@@ -169,8 +172,13 @@ export async function getPresenterSyncResponse(
 
   return NextResponse.json(
     state
-      ? { slide: state.slide, total: state.total, viewers }
-      : { slide: 1, total: 1, viewers }
+      ? {
+          slide: state.slide,
+          step: state.step ?? 0,
+          total: state.total,
+          viewers,
+        }
+      : { slide: 1, step: 0, total: 1, viewers }
   );
 }
 
@@ -194,10 +202,11 @@ export async function postPresenterSyncResponse(
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { role, slide, source, total } = (body ?? {}) as {
+  const { role, slide, source, step, total } = (body ?? {}) as {
     role?: unknown;
     slide?: unknown;
     source?: unknown;
+    step?: unknown;
     total?: unknown;
   };
   if (!(isValidSyncField(slide, 0) && isValidSyncField(total, 1))) {
@@ -209,9 +218,16 @@ export async function postPresenterSyncResponse(
       { status: 400 }
     );
   }
+  if (step !== undefined && !isValidSyncField(step, 0)) {
+    return NextResponse.json(
+      { error: "step must be a non-negative integer" },
+      { status: 400 }
+    );
+  }
 
   const state: Omit<SyncState, "version"> = {
     slide,
+    step: isValidSyncField(step, 0) ? step : 0,
     total,
     ...(typeof source === "string" && SOURCE_ID_RE.test(source)
       ? { source }

@@ -60,6 +60,11 @@ export interface CanvasBox {
   shapeColor?: string;
   shapeType?: ShapeType;
   staticText?: string;
+  /**
+   * Click beat this box waits for. Unset means it is on screen from the start.
+   * 1 appears on the first click, 2 on the second, and so on.
+   */
+  step?: number;
   /** Hex color for text boxes; unset means the theme's text color. */
   textColor?: string;
   textStyle?: "title" | "subtitle" | "body";
@@ -155,6 +160,20 @@ function isValidCanvasBoxCandidate(
 }
 
 const MAX_IMAGE_TEXT_LENGTH = 500;
+/** A box can wait a handful of clicks, not an unbounded count. */
+const MAX_CLICK_STEP = 20;
+
+function readClickStep(value: unknown): number | undefined {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_CLICK_STEP
+  ) {
+    return undefined;
+  }
+  return value;
+}
 
 function toOptionalText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim()
@@ -170,6 +189,7 @@ function normalizeCanvasBox(item: unknown): CanvasBox | null {
   if (!isValidCanvasBoxCandidate(candidate)) {
     return null;
   }
+  const step = readClickStep(candidate.step);
   return {
     id: candidate.id,
     kind: candidate.kind ?? "section",
@@ -200,6 +220,7 @@ function normalizeCanvasBox(item: unknown): CanvasBox | null {
       typeof candidate.staticText === "string"
         ? candidate.staticText
         : undefined,
+    ...(step !== undefined ? { step } : {}),
     customQrUrl: toSafeHttpUrl(candidate.customQrUrl),
     x: Math.max(0, Math.min(100, candidate.x)),
     y: Math.max(0, Math.min(100, candidate.y)),

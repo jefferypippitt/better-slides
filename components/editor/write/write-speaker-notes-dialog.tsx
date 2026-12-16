@@ -90,7 +90,7 @@ export function WriteSpeakerNotesDialog({
               className="max-h-[400px] min-h-[220px] resize-none overflow-y-auto"
               maxLength={notesMaxLength}
               onChange={(e) => onNotesChange(e.target.value)}
-              placeholder="Write what you want to remember while presenting this slide..."
+              placeholder="What to say on this slide. A line that is only +++ waits for the next click."
               value={notes}
             />
             <InputGroupAddon align="block-end" className="border-t">

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { SlideChrome } from "@/components/present/slide-chrome";
 import { SlideDeck } from "@/components/slides/slide-deck";
+import { getDeckClickStepCounts } from "@/lib/click-steps";
 import { getSpeakerNotesForDeck } from "@/lib/speaker-notes";
 import { getPresentDeckSummary } from "@/server/present";
 
@@ -34,6 +35,7 @@ export default async function PresentLayout({ children, params }: Props) {
         basePath={`/present/${deckId}`}
         slides={slides}
         speakerNotes={speakerNotes}
+        stepsPerSlide={getDeckClickStepCounts(deck)}
         syncEndpoint={syncEndpoint}
       >
         {children}

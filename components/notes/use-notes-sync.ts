@@ -2,6 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  advanceClickPosition,
+  type ClickDirection,
+  noteForClickStep,
+  stepCountsForSlides,
+} from "@/lib/click-steps";
+import {
   PendingSlideTarget,
   PresenterSyncClient,
   type RemoteSlideState,
@@ -9,20 +15,24 @@ import {
 
 interface UseNotesSyncOptions {
   notes: (string | null)[];
+  /** Beats on each slide, so next reveals a beat before changing slides. */
+  stepsPerSlide?: readonly number[];
   syncEndpoint: string;
   syncMode?: "poll" | "broadcast";
 }
 
 interface NotesSyncData {
   active: boolean;
+  atEnd: boolean;
+  atStart: boolean;
   connected: boolean;
   currentNote: string | null;
   dotColor: string;
   ended: boolean;
+  go: (direction: ClickDirection) => void;
   handleDisconnect: () => void;
   handleReconnect: () => void;
   label: string;
-  navigate: (newIndex: number) => void;
   slideIndex: number;
   statusLabel: string;
   total: number;
@@ -57,10 +67,12 @@ function buildStreamUrl(syncEndpoint: string, cid: string | null): string {
 
 export function useNotesSync({
   notes,
+  stepsPerSlide = [],
   syncEndpoint,
   syncMode = "poll",
 }: UseNotesSyncOptions): NotesSyncData {
   const [slideIndex, setSlideIndex] = useState(0);
+  const [step, setStep] = useState(0);
   const [total, setTotal] = useState(notes.length || 1);
   const [connected, setConnected] = useState(false);
   const [active, setActive] = useState(true);
@@ -79,7 +91,10 @@ export function useNotesSync({
     }
     syncClientRef.current = new PresenterSyncClient({
       endpoint: syncEndpoint,
-      onRemote: (state) => setSlideIndex(Math.max(0, state.slide - 1)),
+      onRemote: (state) => {
+        setSlideIndex(Math.max(0, state.slide - 1));
+        setStep(state.step ?? 0);
+      },
       role: "remote",
     });
     return () => {
@@ -172,7 +187,12 @@ export function useNotesSync({
 
     const onMessage = (event: MessageEvent<unknown>) => {
       const message = event.data as
-        | { kind?: "state" | "ended"; slide?: number; total?: number }
+        | {
+            kind?: "state" | "ended";
+            slide?: number;
+            step?: number;
+            total?: number;
+          }
         | undefined;
       if (!message) {
         return;
@@ -196,6 +216,9 @@ export function useNotesSync({
         !pendingTargetRef.current.shouldIgnore(message.slide)
       ) {
         setSlideIndex(Math.max(0, message.slide - 1));
+        if (typeof message.step === "number") {
+          setStep(message.step);
+        }
       }
       setConnected(true);
       window.clearTimeout(timeoutId);
@@ -214,32 +237,41 @@ export function useNotesSync({
     };
   }, [active, getChannelName, syncMode]);
 
-  const navigate = useCallback(
-    (newIndex: number) => {
-      const clamped = Math.max(0, Math.min(newIndex, total - 1));
-      setSlideIndex(clamped);
+  const go = useCallback(
+    (direction: ClickDirection) => {
+      const position = advanceClickPosition(
+        { slide: slideIndex + 1, step },
+        direction,
+        stepCountsForSlides(stepsPerSlide, total)
+      );
+      if (!position) {
+        return;
+      }
+      setSlideIndex(position.slide - 1);
+      setStep(position.step);
 
       if (!active) {
         return;
       }
 
       if (syncMode === "broadcast") {
-        pendingTargetRef.current.set(clamped + 1);
+        pendingTargetRef.current.set(position.slide);
         const channelName = getChannelName();
         if (channelName) {
           const channel = new BroadcastChannel(channelName);
           channel.postMessage({
             kind: "control",
-            slide: clamped + 1,
+            slide: position.slide,
+            step: position.step,
             total,
           });
           channel.close();
         }
         return;
       }
-      syncClientRef.current?.publish(clamped + 1, total);
+      syncClientRef.current?.publish(position.slide, total, position.step);
     },
-    [active, getChannelName, syncMode, total]
+    [active, getChannelName, slideIndex, step, stepsPerSlide, syncMode, total]
   );
 
   const handleDisconnect = () => {
@@ -251,9 +283,17 @@ export function useNotesSync({
     setActive(true);
   };
 
-  const currentNote =
-    slideIndex >= 0 && slideIndex < notes.length ? notes[slideIndex] : null;
-  const label = `Slide ${slideIndex + 1} / ${total}`;
+  const stepsHere = stepCountsForSlides(stepsPerSlide, total)[slideIndex] ?? 1;
+  const currentNote = noteForClickStep(
+    slideIndex >= 0 && slideIndex < notes.length ? notes[slideIndex] : null,
+    step
+  );
+  const atStart = slideIndex <= 0 && step <= 0;
+  const atEnd = slideIndex >= total - 1 && step >= stepsHere - 1;
+  const label =
+    stepsHere > 1
+      ? `Slide ${slideIndex + 1} / ${total} · ${step + 1}/${stepsHere}`
+      : `Slide ${slideIndex + 1} / ${total}`;
 
   let dotColor = "#525252";
   let statusLabel = "Paused";
@@ -269,11 +309,13 @@ export function useNotesSync({
     active,
     ended,
     viewers,
+    atEnd,
+    atStart,
     currentNote,
     label,
     dotColor,
     statusLabel,
-    navigate,
+    go,
     handleDisconnect,
     handleReconnect,
   };

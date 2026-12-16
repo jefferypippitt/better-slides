@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-
+import { clickStepIndexContaining } from "./click-steps";
 import type { CanvasBox, SlideLayout } from "./decks";
 import {
   createMarkdownImageBox,
@@ -65,7 +65,8 @@ const IMAGE_STACK_GAP = 2;
 function withImageBoxes(
   layout: CanvasBox[],
   sectionBox: CanvasBox,
-  images: MarkdownImage[]
+  images: MarkdownImage[],
+  sectionContent: string
 ): CanvasBox[] {
   if (images.length === 0) {
     return layout;
@@ -86,7 +87,8 @@ function withImageBoxes(
         y: y + index * (imageHeight + IMAGE_STACK_GAP),
         w: columnWidth,
         h: imageHeight,
-      }
+      },
+      clickStepIndexContaining(sectionContent, image.url)
     )
   );
   return [
@@ -104,10 +106,16 @@ function withImageBoxes(
 export function createSectionSlide(
   sectionId: string,
   componentNames: string[] = [],
-  images: MarkdownImage[] = []
+  images: MarkdownImage[] = [],
+  sectionContent = ""
 ): SlideLayout {
   const firstBox = createSectionBox(sectionId);
-  let canvasLayout = withImageBoxes([firstBox], firstBox, images);
+  let canvasLayout = withImageBoxes(
+    [firstBox],
+    firstBox,
+    images,
+    sectionContent
+  );
   for (const componentName of componentNames) {
     // The section box is always first; later widgets go under what is left.
     const sectionBox = canvasLayout[0];
@@ -133,13 +141,15 @@ function createSlidesForSections(
       contentById.set(section.id, section.content);
     }
   }
-  return sectionIds.map((id) =>
-    createSectionSlide(
+  return sectionIds.map((id) => {
+    const content = contentById.get(id) ?? "";
+    return createSectionSlide(
       id,
-      findWidgetTagNames(contentById.get(id) ?? "", widgetNames),
-      findMarkdownImages(contentById.get(id) ?? "")
-    )
-  );
+      findWidgetTagNames(content, widgetNames),
+      findMarkdownImages(content),
+      content
+    );
+  });
 }
 
 /**

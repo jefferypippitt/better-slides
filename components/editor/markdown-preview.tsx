@@ -3,6 +3,7 @@
 import { ClientMdxRenderer } from "@/components/mdx/client-mdx-renderer";
 import type { UploadedDeckWidget } from "@/components/mdx/component-registry";
 import { MissingWidgetContext } from "@/components/mdx/missing-widget";
+import { joinClickSteps } from "@/lib/click-steps";
 import {
   type DeckTypography,
   getDeckTypographyStyle,
@@ -71,7 +72,7 @@ export function MarkdownPreview({
         style={getDeckTypographyStyle(typography)}
       >
         {withUniqueKeys(sections).map(({ key, section }, index) => {
-          const body = getSectionBody(section);
+          const body = joinClickSteps(getSectionBody(section));
           return (
             <figure className="flex flex-col gap-1.5" key={key}>
               <article

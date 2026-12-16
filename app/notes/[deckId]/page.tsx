@@ -26,6 +26,7 @@ export default async function DeckNotesPage({ params, searchParams }: Props) {
   return (
     <NotesView
       notes={data.notes}
+      stepsPerSlide={data.stepsPerSlide}
       syncEndpoint={data.syncEndpoint}
       syncMode={syncMode}
     />

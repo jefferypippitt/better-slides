@@ -6,18 +6,18 @@ import { Button } from "@/components/ui/button";
 
 export interface NotesViewProps {
   notes: (string | null)[];
+  stepsPerSlide?: readonly number[];
   syncEndpoint: string;
   syncMode?: "poll" | "broadcast";
 }
 
 export function PhoneNotesView({
   notes,
+  stepsPerSlide = [],
   syncEndpoint,
   syncMode = "poll",
 }: NotesViewProps) {
   const {
-    slideIndex,
-    total,
     connected,
     active,
     ended,
@@ -26,10 +26,12 @@ export function PhoneNotesView({
     label,
     dotColor,
     statusLabel,
-    navigate,
+    atStart,
+    atEnd,
+    go,
     handleDisconnect,
     handleReconnect,
-  } = useNotesSync({ notes, syncEndpoint, syncMode });
+  } = useNotesSync({ notes, stepsPerSlide, syncEndpoint, syncMode });
 
   if (ended) {
     return (
@@ -178,8 +180,8 @@ export function PhoneNotesView({
       >
         <Button
           className="flex-1"
-          disabled={slideIndex <= 0}
-          onClick={() => navigate(slideIndex - 1)}
+          disabled={atStart}
+          onClick={() => go("prev")}
           size="lg"
           type="button"
           variant="outline"
@@ -189,8 +191,8 @@ export function PhoneNotesView({
         </Button>
         <Button
           className="flex-1"
-          disabled={slideIndex >= total - 1}
-          onClick={() => navigate(slideIndex + 1)}
+          disabled={atEnd}
+          onClick={() => go("next")}
           size="lg"
           type="button"
           variant="outline"
