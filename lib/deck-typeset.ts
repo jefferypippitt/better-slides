@@ -397,6 +397,15 @@ export const SLIDE_TEXT_STYLE_CLASSES: Record<SlideTextStyle, string> = {
 export const SLIDE_SECTION_HEADING_CLASSES =
   "font-(family-name:--slide-font-heading) text-[length:calc(clamp(1rem,2cqw,1.5rem)*var(--slide-text-scale,1))] font-semibold leading-tight";
 
+/**
+ * A slide that is all markdown (no canvas boxes): text from the top left, at
+ * the spot a generated section box puts it (SECTION_BOX_FRAME in
+ * lib/slide-generation.ts, plus the box's padding). Everything scales with the
+ * slide. Shared by present mode and the landing page's slides.
+ */
+export const SLIDE_MARKDOWN_LAYOUT_CLASSES =
+  "relative flex h-full w-full flex-col justify-start gap-(--slide-flow) px-[7cqw] py-[5.4cqw] text-left text-[2.6cqw]";
+
 /** Markdown under a section heading; typeset styles the elements inside. */
 export const SLIDE_MARKDOWN_BODY_CLASSES =
   "typeset typeset-slide max-w-(--slide-measure) text-[length:calc(clamp(0.85rem,1.5cqw,1.2rem)*var(--slide-text-scale,1))] text-muted-foreground";

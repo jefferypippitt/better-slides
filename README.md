@@ -7,7 +7,7 @@
 
 Build polished presentations in Markdown, embed live React widgets, and deliver with synced speaker notes on your phone. Free to use.
 
-![better-slides homepage](.github/screenshot.png)
+![The better-slides homepage, with a slide being written in Markdown](.github/screenshot.png)
 
 ## Getting Started
 

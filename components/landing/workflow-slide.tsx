@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SLIDE_MARKDOWN_LAYOUT_CLASSES } from "@/lib/deck-typeset";
 import {
   SLIDE_FRAME_CLASSES,
   SLIDE_FRAME_STYLE,
@@ -137,10 +138,10 @@ export default function WorkflowSlide() {
               className={`${SLIDE_FRAME_CLASSES} min-h-0`}
               style={SLIDE_FRAME_STYLE}
             >
-              <div className="absolute top-[3cqw] right-[3cqw]">
+              <div className="absolute top-[3cqw] right-[3cqw] z-1">
                 <ThemeToggle />
               </div>
-              <div className="flex h-full flex-col justify-center px-[7cqw] py-[4cqw] text-[2.6cqw]">
+              <div className={SLIDE_MARKDOWN_LAYOUT_CLASSES}>
                 <div className={SLIDE_MARKDOWN_CLASSES}>
                   <h1>{REVIEW.title}</h1>
                   <p>{REVIEW.summary}</p>

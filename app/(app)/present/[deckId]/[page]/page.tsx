@@ -11,7 +11,6 @@ import {
 import { SlideTransitionFrame } from "@/components/present/slide-transition-frame";
 import { TimerBox } from "@/components/present/timer-box";
 import { CanvasImage } from "@/components/slides/canvas-image";
-import { Slide } from "@/components/slides/primitives";
 import { ShaderBackground } from "@/components/slides/shader-background";
 import {
   CORNER_RADIUS_CLASSES,
@@ -22,6 +21,7 @@ import {
   getDeckTypographyStyle,
   resolveSlideTypography,
   SLIDE_MARKDOWN_BODY_CLASSES,
+  SLIDE_MARKDOWN_LAYOUT_CLASSES,
   SLIDE_SECTION_HEADING_CLASSES,
   SLIDE_TEXT_STYLE_CLASSES,
   type SlideTextStyle,
@@ -572,7 +572,8 @@ export default async function SlidePage({ params }: Props) {
     <SlideTransitionFrame page={page} transition={deck.transition}>
       <div className={PRESENT_FRAME_CLASSES} style={frameStyle}>
         <ShaderBackground settings={deck.shaderSettings} shader={deck.shader} />
-        <Slide className="h-full w-full">
+        {/* Scrolls when a section is longer than the slide. */}
+        <div className={`${SLIDE_MARKDOWN_LAYOUT_CLASSES} overflow-y-auto`}>
           <ClickSteppedMdx
             className={STANDARD_SLIDE_MARKDOWN_CLASSES}
             slideNumber={slideIndex + 1}
@@ -580,7 +581,7 @@ export default async function SlidePage({ params }: Props) {
             typeset
             uploadedWidgets={uploadedWidgets}
           />
-        </Slide>
+        </div>
       </div>
     </SlideTransitionFrame>
   );

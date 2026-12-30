@@ -13,7 +13,7 @@ export default function HeroSlide() {
       <SlideBar left="01 / 07" right="WELCOME" />
 
       <div className="relative flex flex-1 flex-col lg:flex-row">
-        <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row">
+        <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col lg:flex-row">
           <div className="flex min-w-0 flex-1 items-center justify-center border-border border-b p-6 sm:p-8 lg:justify-end lg:border-b-0 lg:p-12 lg:pr-8">
             <div className="flex w-full max-w-2xl flex-col items-start gap-3 sm:gap-4">
               <h1 className="font-semibold text-[clamp(2.25rem,4.6vw,3.75rem)] text-foreground leading-[1.08] tracking-[-0.025em]">
@@ -39,7 +39,7 @@ export default function HeroSlide() {
             </div>
           </div>
 
-          <div className="relative hidden min-w-0 flex-1 items-center justify-start p-6 sm:p-8 lg:flex lg:p-12 lg:pl-8">
+          <div className="relative hidden min-w-0 flex-1 items-center justify-center lg:flex lg:p-12 lg:pl-8">
             <HeroDemoCanvas />
           </div>
         </div>
